@@ -76,47 +76,37 @@ function cleanUserAgent(ua: string): string {
  * Chrome while the client hints carry no "Google Chrome" brand, and the
  * mismatch is what gets flagged. The app's real, unmodified Electron user
  * agent is accepted (measured: 3/3 accepted vs 0/3 for the cleaned UA, with a
- * Firefox UA in between). So on accounts.google.com — and nowhere else — the
- * media webviews use the honest UA; every other site keeps the cleaned one.
+ * Firefox UA in between). So requests to accounts.google.com — and nowhere
+ * else — carry the honest UA; every other site keeps the cleaned one.
  */
 function googleLoginUserAgent(): string {
   return app.userAgentFallback
 }
 
-function isGoogleLogin(url: string): boolean {
-  try {
-    return new URL(url).hostname === 'accounts.google.com'
-  } catch {
-    return false
-  }
-}
-
 const googleLoginArmed = new WeakSet<Session>()
 
 /**
- * Keep the User-Agent header consistent with where the request is going: the
- * real Electron UA to Google's sign-in host, the cleaned Chrome UA everywhere
- * else. The second half matters on the way OUT of a
- * login — the redirect back to the site is requested before the navigation
- * events can reset the webContents' user agent, and would otherwise carry the
- * sign-in one.
+ * Send the real Electron User-Agent header to Google's sign-in host.
+ *
+ * Header only, on purpose. Switching the webContents' user agent per page
+ * (`setUserAgent` from navigation events) also passed the check but re-enters
+ * the navigation machinery: done inside a redirect callback it crashed the
+ * whole app (null dereference in the main process) right after a login
+ * completed and redirected back to the site; deferred, it cancelled the
+ * navigation and reloaded the previous page. The header alone is enough —
+ * measured 4/4 accepted with the page's own `navigator.userAgent` left as the
+ * cleaned one.
  */
 function armGoogleLoginHeaders(s: Session): void {
   if (googleLoginArmed.has(s)) return
   googleLoginArmed.add(s)
-  s.webRequest.onBeforeSendHeaders((details, callback) => {
+  s.webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*'] }, (details, callback) => {
     const uaName = Object.keys(details.requestHeaders).find((n) => n.toLowerCase() === 'user-agent')
     if (!uaName) {
       callback({})
-    } else if (isGoogleLogin(details.url)) {
-      callback({ requestHeaders: { ...details.requestHeaders, [uaName]: googleLoginUserAgent() } })
-    } else if (details.requestHeaders[uaName] === googleLoginUserAgent()) {
-      callback({
-        requestHeaders: { ...details.requestHeaders, [uaName]: cleanUserAgent(s.getUserAgent()) }
-      })
-    } else {
-      callback({})
+      return
     }
+    callback({ requestHeaders: { ...details.requestHeaders, [uaName]: googleLoginUserAgent() } })
   })
 }
 
@@ -262,8 +252,8 @@ app.whenReady().then(() => {
     attachContextMenu(contents)
 
     // Media webviews and the popups they open (OAuth windows share the
-    // opener's session): use the real Electron user agent on Google's sign-in
-    // page so the login isn't rejected, and the cleaned one everywhere else. Stremio's
+    // opener's session): requests to Google's sign-in host carry the real
+    // Electron user agent so the login isn't rejected. Stremio's
     // session is left alone, like every other request rewrite.
     const contentsSession = contents.session
     if (
@@ -271,19 +261,6 @@ app.whenReady().then(() => {
       contentsSession !== session.fromPartition('persist:stremio')
     ) {
       armGoogleLoginHeaders(contentsSession)
-      const applyUserAgent = (url: string, isMainFrame: boolean): void => {
-        if (!isMainFrame || contents.isDestroyed()) return
-        const wanted = isGoogleLogin(url)
-          ? googleLoginUserAgent()
-          : cleanUserAgent(contentsSession.getUserAgent())
-        if (contents.getUserAgent() !== wanted) contents.setUserAgent(wanted)
-      }
-      contents.on('did-start-navigation', (_e, url, _isInPlace, isMainFrame) =>
-        applyUserAgent(url, isMainFrame)
-      )
-      contents.on('did-redirect-navigation', (_e, url, _isInPlace, isMainFrame) =>
-        applyUserAgent(url, isMainFrame)
-      )
     }
     if (contents.getType() === 'webview') {
       contents.setWindowOpenHandler(() => ({ action: 'allow' }))
