@@ -2,7 +2,6 @@ import { useState } from 'react'
 import {
   DEFAULT_RUN_SETTINGS,
   RUN_EFFORTS,
-  RUN_MODELS,
   RUN_PERMISSION_MODES,
   type RunSettings
 } from '../../shared/types'
@@ -85,9 +84,8 @@ export function sanitizeRunSettings(value: unknown): RunSettings {
 function sanitizeRunDefaults(value: unknown): RunSettings {
   const raw = (value ?? {}) as Partial<RunSettings>
   return {
-    model: RUN_MODELS.includes(raw.model as RunSettings['model'])
-      ? (raw.model as RunSettings['model'])
-      : DEFAULT_RUN_SETTINGS.model,
+    // Any model id is valid — the list comes from Claude Code at runtime.
+    model: typeof raw.model === 'string' && raw.model.trim() ? raw.model : DEFAULT_RUN_SETTINGS.model,
     effort: RUN_EFFORTS.includes(raw.effort as RunSettings['effort'])
       ? (raw.effort as RunSettings['effort'])
       : DEFAULT_RUN_SETTINGS.effort,

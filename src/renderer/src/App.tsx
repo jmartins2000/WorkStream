@@ -302,6 +302,7 @@ export function App(): JSX.Element {
         {settings.claudeEnabled && (
         <div className={'pane pane--claude' + (view === 'claude' ? ' pane--front' : '')}>
           <ClaudeCockpit
+            active={view === 'claude'}
             run={run}
             onHandOff={handleHandOff}
             onAttention={() => void handleAttention()}
