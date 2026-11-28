@@ -1,10 +1,10 @@
 import { type JSX } from 'react'
 import {
   RUN_EFFORTS,
-  RUN_MODELS,
   RUN_PERMISSION_MODES,
   type RunSettings as RunSettingsType
 } from '../../../shared/types'
+import { useModels } from '../useModels'
 
 interface RunSettingsBarProps {
   settings: RunSettingsType
@@ -29,6 +29,7 @@ export function RunSettingsBar({
   disabled,
   disableEffort = false
 }: RunSettingsBarProps): JSX.Element {
+  const models = useModels(settings.model)
   return (
     <div className="run-settings">
       <label className="run-settings__field">
@@ -36,11 +37,11 @@ export function RunSettingsBar({
         <select
           value={settings.model}
           disabled={disabled}
-          onChange={(e) => onChange({ ...settings, model: e.target.value as RunSettingsType['model'] })}
+          onChange={(e) => onChange({ ...settings, model: e.target.value })}
         >
-          {RUN_MODELS.map((m) => (
-            <option key={m} value={m}>
-              {m}
+          {models.map((m) => (
+            <option key={m.value} value={m.value} title={m.description}>
+              {m.label}
             </option>
           ))}
         </select>
