@@ -89,7 +89,7 @@ export function Composer({
           placeholder={
             running
               ? 'Claude is working — hit Enter to queue a message…'
-              : 'Message Claude…  (try / for commands)'
+              : 'Message Claude…  (/ for commands, ! to run a shell command)'
           }
           value={value}
           onChange={(event) => setValue(event.target.value)}
