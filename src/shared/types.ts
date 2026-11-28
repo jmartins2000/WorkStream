@@ -31,8 +31,9 @@ export interface SessionSummary {
   createdAt: number | null
   /** Epoch ms of the most recent message, or null if unknown. */
   lastActivity: number | null
-  /** Number of curated (displayable) messages. */
-  messageCount: number
+  /** Number of curated (displayable) messages. Absent in session lists, which
+   *  read only the head of each transcript (counting needs a full parse). */
+  messageCount?: number
 }
 
 /** Role of a message rendered in the transcript view. */
