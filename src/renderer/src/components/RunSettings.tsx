@@ -4,7 +4,7 @@ import {
   RUN_PERMISSION_MODES,
   type RunSettings as RunSettingsType
 } from '../../../shared/types'
-import { useModels } from '../useModels'
+import { useModels, useOutputStyles } from '../useModels'
 
 interface RunSettingsBarProps {
   settings: RunSettingsType
@@ -30,6 +30,7 @@ export function RunSettingsBar({
   disableEffort = false
 }: RunSettingsBarProps): JSX.Element {
   const models = useModels(settings.model)
+  const outputStyles = useOutputStyles(settings.outputStyle)
   return (
     <div className="run-settings">
       <label className="run-settings__field">
@@ -79,6 +80,22 @@ export function RunSettingsBar({
           {RUN_PERMISSION_MODES.map((mode) => (
             <option key={mode} value={mode}>
               {PERMISSION_LABELS[mode]}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="run-settings__field">
+        <span>Style</span>
+        <select
+          value={settings.outputStyle}
+          disabled={disabled}
+          title="Output style (/output-style). Changes apply from Claude's next turn."
+          onChange={(e) => onChange({ ...settings, outputStyle: e.target.value })}
+        >
+          {outputStyles.map((style) => (
+            <option key={style} value={style}>
+              {style === 'default' ? 'Default' : style}
             </option>
           ))}
         </select>

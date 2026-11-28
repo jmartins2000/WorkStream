@@ -25,3 +25,19 @@ export function useModels(selected: string): ModelOption[] {
     ? models
     : [...models, { value: selected, label: selected }]
 }
+
+let sharedStyles: Promise<string[]> | null = null
+
+/** Output styles Claude Code offers; `selected` is always included. */
+export function useOutputStyles(selected: string): string[] {
+  const [styles, setStyles] = useState<string[]>(['default', 'Concise'])
+  useEffect(() => {
+    let live = true
+    sharedStyles ??= window.claude.listOutputStyles()
+    void sharedStyles.then((list) => live && setStyles(list)).catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [])
+  return styles.includes(selected) ? styles : [...styles, selected]
+}

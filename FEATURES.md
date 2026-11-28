@@ -34,7 +34,9 @@ Agent SDK. Legend: ✅ done · 🟡 partial · ⬜ planned · 🚫 not applicabl
 - ✅ Cancel / interrupt a run
 - ✅ Model selector (`/model`) — list inherited from Claude Code for the account,
   with versions ("Default (Opus 5.5)", "Sonnet 5.5", …)
-- ✅ Effort / thinking level (`/effort`: low…max)
+- ✅ Effort / thinking level (`/effort`: low…max; default medium)
+- ✅ Output style selector (`/output-style`) — list from Claude Code, default
+  Concise, switchable mid-session (applies from the next turn)
 - ✅ Permission mode selector (default, acceptEdits, plan, bypassPermissions)
 - ✅ Streaming-input session — the runner stays alive across turns/results
 - ✅ Background task auto-continue: Bash `run_in_background` keeps the session
@@ -84,8 +86,9 @@ Agent SDK. Legend: ✅ done · 🟡 partial · ⬜ planned · 🚫 not applicabl
 - ⬜ Hooks (settings-driven)
 
 ## Config & UX
-- ✅ Settings panel (`/config`) — theme, default model/effort/permission mode
-  for new conversations, remote-control toggle, watchdog timing
+- ✅ Settings panel (`/config`) — theme, default model/effort/permission mode/
+  output style for new conversations, remote-control toggle, watchdog timing,
+  call-back chime on/off
 - ⬜ Permission rules editor (`/permissions`)
 - ⬜ Checkpoints / rewind (`/rewind`)
 - 🟡 Keyboard shortcuts (Esc interrupts a run; more planned)

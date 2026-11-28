@@ -71,9 +71,17 @@ async function configuredModel(): Promise<string | undefined> {
   }
 }
 
-let cached: Promise<ModelOption[]> | null = null
+/** Shown only when Claude Code can't be asked. */
+export const FALLBACK_OUTPUT_STYLES = ['default', 'Concise', 'Explanatory', 'Learning']
 
-async function fetchModels(): Promise<ModelOption[]> {
+interface RunOptionLists {
+  models: ModelOption[]
+  outputStyles: string[]
+}
+
+let cached: Promise<RunOptionLists> | null = null
+
+async function fetchLists(): Promise<RunOptionLists> {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), 15_000)
   // A prompt stream that never yields: the CLI boots and answers control
@@ -97,25 +105,41 @@ async function fetchModels(): Promise<ModelOption[]> {
     }
     const executable = packagedClaudeExecutable()
     if (executable) options.pathToClaudeCodeExecutable = executable
-    const models = toModelOptions(
-      await query({ prompt: idle, options }).supportedModels(),
-      await configuredModel()
-    )
-    return models.length > 0 ? models : FALLBACK_MODELS
+    const session = query({ prompt: idle, options })
+    const [supported, init] = await Promise.all([
+      session.supportedModels(),
+      session.initializationResult()
+    ])
+    const models = toModelOptions(supported, await configuredModel())
+    const outputStyles = init.available_output_styles ?? []
+    return {
+      models: models.length > 0 ? models : FALLBACK_MODELS,
+      outputStyles: outputStyles.length > 0 ? outputStyles : FALLBACK_OUTPUT_STYLES
+    }
   } finally {
     clearTimeout(timer)
     abort.abort()
   }
 }
 
-/** Models offered by Claude Code for this account (cached for the app's lifetime). */
-export function listModels(): Promise<ModelOption[]> {
+/** One lookup per app launch feeds both selectors. */
+function lists(): Promise<RunOptionLists> {
   if (!cached) {
-    cached = fetchModels().catch((err) => {
-      console.warn('[workstream] could not list models:', err)
+    cached = fetchLists().catch((err) => {
+      console.warn('[workstream] could not list models / output styles:', err)
       cached = null // retry on the next request
-      return FALLBACK_MODELS
+      return { models: FALLBACK_MODELS, outputStyles: FALLBACK_OUTPUT_STYLES }
     })
   }
   return cached
+}
+
+/** Models offered by Claude Code for this account. */
+export async function listModels(): Promise<ModelOption[]> {
+  return (await lists()).models
+}
+
+/** Output styles offered by Claude Code (built-in plus the user's own). */
+export async function listOutputStyles(): Promise<string[]> {
+  return (await lists()).outputStyles
 }

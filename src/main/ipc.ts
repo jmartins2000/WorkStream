@@ -39,6 +39,7 @@ import {
   resolveInput,
   sendMessage,
   setRunModel,
+  setRunOutputStyle,
   setRunPermissionMode,
   startRun,
   stopTask,
@@ -46,7 +47,7 @@ import {
   toggleMcpServer
 } from './claude/runner.js'
 import { messageNeedsUser } from './claude/attention.js'
-import { listModels } from './claude/models.js'
+import { listModels, listOutputStyles } from './claude/models.js'
 import { formatShellContext, runShellCommand } from './claude/shell.js'
 import * as stremioServer from './stremio/server.js'
 import { setAdblock } from './adblock.js'
@@ -128,6 +129,10 @@ export function registerIpcHandlers(): void {
   })
 
   ipcMain.handle(IPC.listModels, () => listModels())
+  ipcMain.handle(IPC.listOutputStyles, () => listOutputStyles())
+  ipcMain.handle(IPC.setRunOutputStyle, (_event, runId: string, style: string) =>
+    setRunOutputStyle(runId, style)
+  )
 
   ipcMain.handle(IPC.messageNeedsUser, (_event, message: string) => messageNeedsUser(message))
 

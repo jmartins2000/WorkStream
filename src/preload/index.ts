@@ -48,6 +48,9 @@ const api: ClaudeBridge = {
     ipcRenderer.invoke(IPC.startRun, options) as Promise<StartRunResult>,
   sendMessage: (runId: string, prompt: string) =>
     ipcRenderer.invoke(IPC.sendMessage, runId, prompt) as Promise<void>,
+  listOutputStyles: () => ipcRenderer.invoke(IPC.listOutputStyles) as Promise<string[]>,
+  setRunOutputStyle: (runId: string, style: string) =>
+    ipcRenderer.invoke(IPC.setRunOutputStyle, runId, style) as Promise<void>,
   listModels: () => ipcRenderer.invoke(IPC.listModels) as ReturnType<ClaudeBridge['listModels']>,
   messageNeedsUser: (message: string) =>
     ipcRenderer.invoke(IPC.messageNeedsUser, message) as Promise<boolean>,

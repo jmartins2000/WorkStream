@@ -152,6 +152,9 @@ export function ClaudeCockpit({
       if (next.permissionMode !== prev.permissionMode) {
         void window.claude.setRunPermissionMode(run.runId, next.permissionMode)
       }
+      if (next.outputStyle !== prev.outputStyle) {
+        void window.claude.setRunOutputStyle(run.runId, next.outputStyle)
+      }
     }
   }
 

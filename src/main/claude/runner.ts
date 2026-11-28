@@ -29,17 +29,18 @@ import {
   type Query,
   type SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
-import type {
-  AgentSummary,
-  CommandSummary,
-  ContextUsage,
-  InputResponse,
-  McpServerInfo,
-  RunEvent,
-  RunModel,
-  RunPermissionMode,
-  RunUsage,
-  StartRunOptions
+import {
+  DEFAULT_RUN_SETTINGS,
+  type AgentSummary,
+  type CommandSummary,
+  type ContextUsage,
+  type InputResponse,
+  type McpServerInfo,
+  type RunEvent,
+  type RunModel,
+  type RunPermissionMode,
+  type RunUsage,
+  type StartRunOptions
 } from '../../shared/types.js'
 import { contentToParts, toolDetail } from './transcript.js'
 import { parseQuestions, withAnswers } from './interaction.js'
@@ -253,6 +254,11 @@ export async function setRunModel(runId: string, model: RunModel): Promise<void>
   await liveQuery(runId)?.setModel(model === 'default' ? undefined : model)
 }
 
+/** Switch the live session's output style (takes effect from the next turn). */
+export async function setRunOutputStyle(runId: string, style: string): Promise<void> {
+  await liveQuery(runId)?.applyFlagSettings({ outputStyle: style })
+}
+
 /** Switch the live session's permission mode mid-run. */
 export async function setRunPermissionMode(
   runId: string,
@@ -399,7 +405,12 @@ async function drive(
   if (settings?.effort) queryOptions.effort = settings.effort
   // Start the Remote Control bridge so the session shows up on claude.ai/code
   // and can be driven from the phone/web while this app runs it.
-  if (options.remoteControl) queryOptions.settings = { remoteControlAtStartup: true }
+  // Output style is always set explicitly (even 'default'), so the session's
+  // style is what the selector shows rather than whatever settings files say.
+  queryOptions.settings = {
+    outputStyle: settings?.outputStyle || DEFAULT_RUN_SETTINGS.outputStyle,
+    ...(options.remoteControl ? { remoteControlAtStartup: true } : {})
+  }
 
   // Slash commands arrive on every `init` (including background continuations);
   // only surface them once per session.

@@ -172,12 +172,15 @@ export interface RunSettings {
   model: RunModel
   effort: RunEffort
   permissionMode: RunPermissionMode
+  /** Claude Code output style (`/output-style`): 'default', 'Concise', … */
+  outputStyle: string
 }
 
 export const DEFAULT_RUN_SETTINGS: RunSettings = {
   model: 'default',
-  effort: 'high',
-  permissionMode: 'bypassPermissions'
+  effort: 'medium',
+  permissionMode: 'bypassPermissions',
+  outputStyle: 'Concise'
 }
 
 /** Outcome of a `!command` run from the composer. */
@@ -357,6 +360,10 @@ export interface ClaudeBridge {
   startRun(options: StartRunOptions): Promise<StartRunResult>
   /** Send a follow-up turn into an already-live streaming session. */
   sendMessage(runId: string, prompt: string): Promise<void>
+  /** Output styles Claude Code offers (what `/output-style` lists). */
+  listOutputStyles(): Promise<string[]>
+  /** Switch the live session's output style. */
+  setRunOutputStyle(runId: string, style: string): Promise<void>
   /** Models Claude Code offers for this account (what `/model` lists). */
   listModels(): Promise<ModelOption[]>
   /** Does this closing assistant message ask the user to act now? Used when a
@@ -455,6 +462,8 @@ export const IPC = {
   runShellCommand: 'claude:runShellCommand',
   messageNeedsUser: 'claude:messageNeedsUser',
   listModels: 'claude:listModels',
+  listOutputStyles: 'claude:listOutputStyles',
+  setRunOutputStyle: 'claude:setRunOutputStyle',
   cancelRun: 'claude:cancelRun',
   stopTask: 'claude:stopTask',
   backgroundRunningTasks: 'claude:backgroundRunningTasks',
