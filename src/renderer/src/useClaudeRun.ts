@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { shellBlockMarkdown } from '../../shared/shell'
 import type {
   InputRequest,
   InputResponse,
@@ -59,8 +60,13 @@ export interface UseClaudeRun {
   ensureSession: (cwd: string, settings?: RunSettings, remoteControl?: boolean) => Promise<void>
   cancel: () => void
   /** Run a `!command` in the shell from `cwd`: its output shows in the
-   *  transcript and is handed to Claude with the next message (no turn starts). */
-  runShell: (command: string, cwd: string) => Promise<void>
+   *  transcript and is sent to Claude, which wakes up to read it (like the CLI). */
+  runShell: (
+    command: string,
+    cwd: string,
+    settings?: RunSettings,
+    remoteControl?: boolean
+  ) => Promise<void>
   /** Reply to the pending input request. */
   respond: (response: InputResponse) => void
   /** Remove a task from monitoring and interrupt Claude's current turn. */
@@ -111,16 +117,11 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
   const queueRef = useRef<string[]>([])
   const [queuedPrompts, setQueuedPrompts] = useState<string[]>([])
 
-  // Output of `!commands` run since the last message. Like the CLI's bash
-  // mode, running one doesn't start a turn — the blocks ride along with the
-  // user's next message so Claude sees what happened.
-  const shellContextRef = useRef<string[]>([])
-  const takeShellContext = (): string[] | undefined => {
-    if (shellContextRef.current.length === 0) return undefined
-    const context = shellContextRef.current
-    shellContextRef.current = []
-    return context
-  }
+  // sessionId mirror, for callbacks that outlive the render they were made in.
+  const sessionIdRef = useRef<string | null>(sessionId)
+  useEffect(() => {
+    sessionIdRef.current = sessionId
+  }, [sessionId])
 
   // Task-list mirror: the event handler must know whether background work is
   // still running when a turn completes.
@@ -314,7 +315,6 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
     setBackgroundTasks([])
     queueRef.current = []
     setQueuedPrompts([])
-    shellContextRef.current = []
   }, [])
 
   const start = useCallback(
@@ -328,7 +328,7 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
       if (activeRunId.current && statusRef.current === 'running') {
         queueRef.current = [...queueRef.current, trimmed]
         setQueuedPrompts(queueRef.current)
-        await window.claude.sendMessage(activeRunId.current, trimmed, takeShellContext())
+        await window.claude.sendMessage(activeRunId.current, trimmed)
         return
       }
 
@@ -344,14 +344,12 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
 
       // Push into the live session if one exists; otherwise open a new one
       // (resuming the on-disk session when we have its id).
-      const context = takeShellContext()
       if (activeRunId.current) {
-        await window.claude.sendMessage(activeRunId.current, trimmed, context)
+        await window.claude.sendMessage(activeRunId.current, trimmed)
       } else {
         setStreamingText('')
         const started = await window.claude.startRun({
           prompt: trimmed,
-          context,
           cwd,
           resumeSessionId: sessionId ?? undefined,
           settings,
@@ -383,37 +381,62 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
     [sessionId]
   )
 
-  const runShell = useCallback(async (command: string, cwd: string) => {
-    const trimmed = command.trim()
-    if (!trimmed || !cwd) return
-    const id = `shell-${Date.now()}`
-    // A fence longer than any backtick run in the text, so output can't close it.
-    const block = (body: string): TranscriptMessage => {
-      const text = `$ ${trimmed}\n${body}`
-      const fence = '`'.repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((r) => r.length + 1)))
-      return {
+  const runShell = useCallback(
+    async (command: string, cwd: string, settings?: RunSettings, remoteControl?: boolean) => {
+      const trimmed = command.trim()
+      if (!trimmed || !cwd) return
+      const id = `shell-${Date.now()}`
+      const block = (body: string): TranscriptMessage => ({
         id,
         role: 'system',
-        parts: [{ kind: 'text', text: `${fence}\n${text}\n${fence}` }],
+        parts: [{ kind: 'text', text: shellBlockMarkdown(trimmed, body) }],
         timestamp: Date.now()
+      })
+      setMessagesState((prev) => [...prev, block('(running…)')])
+      let record: string
+      try {
+        const { result, context } = await window.claude.runShellCommand(trimmed, cwd)
+        record = context
+        const status = result.timedOut
+          ? '(timed out)'
+          : result.exitCode !== 0
+            ? `(exit code ${result.exitCode ?? 'unknown'})`
+            : ''
+        const body = [result.stdout, result.stderr, status].filter(Boolean).join('\n')
+        setMessagesState((prev) => prev.map((m) => (m.id === id ? block(body || '(no output)') : m)))
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err)
+        setMessagesState((prev) =>
+          prev.map((m) => (m.id === id ? block(`(could not run: ${reason})`) : m))
+        )
+        return
       }
-    }
-    setMessagesState((prev) => [...prev, block('(running…)')])
-    let body: string
-    try {
-      const { result, context } = await window.claude.runShellCommand(trimmed, cwd)
-      shellContextRef.current = [...shellContextRef.current, context]
-      const status = result.timedOut
-        ? '(timed out)'
-        : result.exitCode !== 0
-          ? `(exit code ${result.exitCode ?? 'unknown'})`
-          : ''
-      body = [result.stdout, result.stderr, status].filter(Boolean).join('\n') || '(no output)'
-    } catch (err) {
-      body = `(could not run: ${err instanceof Error ? err.message : String(err)})`
-    }
-    setMessagesState((prev) => prev.map((m) => (m.id === id ? block(body) : m)))
-  }, [])
+
+      // Hand the result to Claude and wake it, as the CLI does: the record is
+      // the whole user turn. Mid-turn it is queued by the CLI like any other
+      // message (silently — the block above already shows it).
+      setError(null)
+      if (activeRunId.current) {
+        if (statusRef.current !== 'running' && statusRef.current !== 'awaiting-input') {
+          setStatus('running')
+        }
+        await window.claude.sendMessage(activeRunId.current, record)
+      } else {
+        setStatus('running')
+        setStreamingText('')
+        const started = await window.claude.startRun({
+          prompt: record,
+          cwd,
+          resumeSessionId: sessionIdRef.current ?? undefined,
+          settings,
+          remoteControl
+        })
+        activeRunId.current = started.runId
+        setRunId(started.runId)
+      }
+    },
+    []
+  )
 
   const cancel = useCallback(() => {
     if (activeRunId.current) window.claude.cancelRun(activeRunId.current)

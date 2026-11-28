@@ -76,7 +76,7 @@ type Emit = (event: RunEvent) => void
 /** A manually-driven async stream of user turns that stays open for the session. */
 interface InputStream {
   iterable: AsyncGenerator<SDKUserMessage>
-  push: (text: string, context?: string[]) => void
+  push: (text: string) => void
   close: () => void
 }
 
@@ -115,15 +115,10 @@ function makeInputStream(): InputStream {
   }
   return {
     iterable: gen(),
-    push: (text: string, context?: string[]) => {
-      // Context (e.g. `!command` output) rides in the same user turn as
-      // separate blocks, ahead of the prompt.
-      const content = context?.length
-        ? [...context, text].map((t) => ({ type: 'text' as const, text: t }))
-        : text
+    push: (text: string) => {
       buffer.push({
         type: 'user',
-        message: { role: 'user', content },
+        message: { role: 'user', content: text },
         parent_tool_use_id: null
       })
       signal()
@@ -149,14 +144,14 @@ export function startRun(options: StartRunOptions, emit: Emit): string {
   const input = makeInputStream()
   const run: ActiveRun = { abort, input }
   activeRuns.set(runId, run)
-  if (options.prompt.trim()) input.push(options.prompt, options.context)
+  if (options.prompt.trim()) input.push(options.prompt)
   void drive(runId, options, emit, run)
   return runId
 }
 
 /** Push a follow-up turn into an already-live session. No-op if it's gone. */
-export function sendMessage(runId: string, prompt: string, context?: string[]): void {
-  activeRuns.get(runId)?.input.push(prompt, context)
+export function sendMessage(runId: string, prompt: string): void {
+  activeRuns.get(runId)?.input.push(prompt)
 }
 
 /**

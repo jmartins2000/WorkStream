@@ -90,8 +90,7 @@ export function Composer({
       {shellMode && (
         <div className="composer__shell-hint">
           <span className="composer__shell-badge">Shell</span>
-          Runs as a command in this session's folder. Claude sees the output with your next
-          message.
+          Runs as a command in this session's folder. Claude then wakes up and reads the output.
         </div>
       )}
       <div className="composer__row">

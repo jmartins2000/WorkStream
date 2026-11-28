@@ -189,9 +189,6 @@ export interface ShellCommandResult {
 /** Options for starting a new or resumed run. */
 export interface StartRunOptions {
   prompt: string
-  /** Extra context blocks sent ahead of the prompt in the same user turn —
-   *  the output of `!commands` the user ran since their last message. */
-  context?: string[]
   /** Working directory to run Claude Code in. */
   cwd: string
   /** Existing session id to resume; omit to start a fresh session. */
@@ -356,14 +353,14 @@ export interface ClaudeBridge {
   exportTranscript(defaultName: string, content: string): Promise<string | null>
   startRun(options: StartRunOptions): Promise<StartRunResult>
   /** Send a follow-up turn into an already-live streaming session. */
-  sendMessage(runId: string, prompt: string, context?: string[]): Promise<void>
+  sendMessage(runId: string, prompt: string): Promise<void>
   /** Models Claude Code offers for this account (what `/model` lists). */
   listModels(): Promise<ModelOption[]>
   /** Does this closing assistant message ask the user to act now? Used when a
    *  turn ends with background tasks still running, to decide on a call-back. */
   messageNeedsUser(message: string): Promise<boolean>
   /** Run a `!command` in the user's shell from `cwd`. Resolves with its output
-   *  and the context block to hand Claude on the next turn. */
+   *  and the tagged record to send Claude so it sees what happened. */
   runShellCommand(
     command: string,
     cwd: string

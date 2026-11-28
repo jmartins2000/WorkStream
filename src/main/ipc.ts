@@ -135,12 +135,9 @@ export function registerIpcHandlers(): void {
     return { result, context: formatShellContext(command, result) }
   })
 
-  ipcMain.handle(
-    IPC.sendMessage,
-    (_event, runId: string, prompt: string, context?: string[]) => {
-      sendMessage(runId, prompt, context)
-    }
-  )
+  ipcMain.handle(IPC.sendMessage, (_event, runId: string, prompt: string) => {
+    sendMessage(runId, prompt)
+  })
 
   ipcMain.handle(IPC.cancelRun, (_event, runId: string) => {
     cancelRun(runId)

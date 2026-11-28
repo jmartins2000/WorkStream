@@ -1143,6 +1143,39 @@ body {
   text-align: left;
 }
 
+/* A folded run of routine tool calls ("Read 2 files, ran 3 shell commands"). */
+.activity__summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-dim);
+  cursor: pointer;
+  text-align: left;
+}
+
+.activity__summary:hover {
+  color: var(--text);
+}
+
+.activity__caret {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.activity__errors {
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.activity__parts {
+  margin-top: 8px;
+}
+
 .tool-chip--clickable {
   cursor: pointer;
 }

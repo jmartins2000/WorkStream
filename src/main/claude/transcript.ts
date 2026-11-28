@@ -13,6 +13,7 @@
  * unknown shapes degrade gracefully rather than throwing.
  */
 
+import { parseShellRecord } from '../../shared/shell.js'
 import type { MessagePart, MessageRole, SessionSummary, TranscriptMessage } from '../../shared/types.js'
 
 /**
@@ -84,7 +85,8 @@ export function isNoiseText(text: string): boolean {
 /** Build a short, human-friendly detail line for a tool call. */
 export function toolDetail(input: unknown): string {
   if (!isRecord(input)) return ''
-  const candidates = ['command', 'file_path', 'path', 'pattern', 'url', 'description', 'prompt', 'query']
+  // `pattern` before `path`: a search is identified by what it looks for.
+  const candidates = ['command', 'file_path', 'pattern', 'path', 'url', 'description', 'prompt', 'query']
   for (const key of candidates) {
     const value = input[key]
     if (typeof value === 'string' && value.trim()) return truncate(value.trim(), 120)
@@ -182,14 +184,29 @@ export function entryToMessage(entry: unknown, index: number): TranscriptMessage
   // message; the compact boundary note already marks the spot.
   if (entry.isCompactSummary === true) return null
 
-  const role = classifyRole(entry)
-  const parts = contentToParts(entryContent(entry))
-  if (parts.length === 0) return null
-
   const id =
     (typeof entry.uuid === 'string' && entry.uuid) ||
     (typeof entry.id === 'string' && entry.id) ||
     `entry-${index}`
+
+  // A command the user ran with `!` (here or in the CLI): show it as a shell
+  // block rather than dropping it with the rest of the tagged plumbing.
+  const rawContent = entryContent(entry)
+  if (type !== 'assistant' && typeof rawContent === 'string') {
+    const shell = parseShellRecord(rawContent)
+    if (shell) {
+      return {
+        id,
+        role: 'system',
+        parts: [{ kind: 'text', text: shell }],
+        timestamp: parseTimestamp(entry.timestamp)
+      }
+    }
+  }
+
+  const role = classifyRole(entry)
+  const parts = contentToParts(rawContent)
+  if (parts.length === 0) return null
 
   return { id, role, parts, timestamp: parseTimestamp(entry.timestamp) }
 }

@@ -7,7 +7,9 @@ Agent SDK. Legend: ✅ done · 🟡 partial · ⬜ planned · 🚫 not applicabl
 ## Conversation & transcript
 - ✅ Send prompt, stream response (token-by-token)
 - ✅ Markdown rendering (code blocks, lists, tables, links)
-- ✅ Tool calls shown as compact chips
+- ✅ Tool calls shown as compact chips; runs of routine calls (read / search /
+  list / shell) fold into one CLI-style summary line, expandable. File edits,
+  subagents, MCP tools and questions always stay visible
 - ✅ Thinking blocks (collapsible)
 - ✅ Noise curation (task-notifications, command echoes, caveats hidden)
 - 🟡 Tool result / output display (expandable in history; live runs pending)
@@ -53,8 +55,8 @@ Agent SDK. Legend: ✅ done · 🟡 partial · ⬜ planned · 🚫 not applicabl
   `remoteControlAtStartup` bridge so they appear on claude.ai/code; local
   command output (e.g. `/remote-control`'s link) now renders in the transcript
 - ✅ Shell commands (`!command`) — a prompt starting with `!` runs in the user's
-  login shell from the session cwd; output shows in the transcript and is
-  handed to Claude with the next message (no turn starts, like the CLI)
+  login shell from the session cwd; output shows in the transcript and Claude
+  is woken with it (like the CLI). Shell blocks also render in history
 - ⬜ Background tasks panel (`/tasks`) — list/controls view; auto-continue already works
 
 ## Context & cost
