@@ -126,6 +126,13 @@ export function ClaudeCockpit({
 
   const handleSend = (prompt: string): void => {
     if (!cwd) return
+    // `!command` runs in the shell (like the CLI's bash mode) instead of being
+    // sent as a message. No hand-off: nothing is running for Claude, and the
+    // user wants to see the output.
+    if (prompt.startsWith('!')) {
+      void run.runShell(prompt.slice(1), cwd)
+      return
+    }
     void run.start(prompt, cwd, settings, remoteControl)
     onHandOff()
   }

@@ -145,8 +145,16 @@ export type RunEvent =
   | { type: 'closed'; runId: string; sessionId: string | null }
 
 /** Model aliases offered in the UI (maps to the SDK `model` option). */
-export const RUN_MODELS = ['default', 'opus', 'sonnet', 'haiku', 'fable', 'opusplan'] as const
-export type RunModel = (typeof RUN_MODELS)[number]
+export type RunModel = string
+
+/** One entry of the model selector, as offered by Claude Code for the account. */
+export interface ModelOption {
+  /** Value passed to the SDK ('default', an alias like 'sonnet', or a full id). */
+  value: string
+  /** Display name including the version, e.g. "Sonnet 5.5", "Default (Opus 5.5)". */
+  label: string
+  description?: string
+}
 
 /** Reasoning effort levels (maps to the SDK `effort` option). */
 export const RUN_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -169,9 +177,21 @@ export const DEFAULT_RUN_SETTINGS: RunSettings = {
   permissionMode: 'bypassPermissions'
 }
 
+/** Outcome of a `!command` run from the composer. */
+export interface ShellCommandResult {
+  stdout: string
+  stderr: string
+  /** Null when the command could not be started or was killed. */
+  exitCode: number | null
+  timedOut: boolean
+}
+
 /** Options for starting a new or resumed run. */
 export interface StartRunOptions {
   prompt: string
+  /** Extra context blocks sent ahead of the prompt in the same user turn —
+   *  the output of `!commands` the user ran since their last message. */
+  context?: string[]
   /** Working directory to run Claude Code in. */
   cwd: string
   /** Existing session id to resume; omit to start a fresh session. */
@@ -336,7 +356,18 @@ export interface ClaudeBridge {
   exportTranscript(defaultName: string, content: string): Promise<string | null>
   startRun(options: StartRunOptions): Promise<StartRunResult>
   /** Send a follow-up turn into an already-live streaming session. */
-  sendMessage(runId: string, prompt: string): Promise<void>
+  sendMessage(runId: string, prompt: string, context?: string[]): Promise<void>
+  /** Models Claude Code offers for this account (what `/model` lists). */
+  listModels(): Promise<ModelOption[]>
+  /** Does this closing assistant message ask the user to act now? Used when a
+   *  turn ends with background tasks still running, to decide on a call-back. */
+  messageNeedsUser(message: string): Promise<boolean>
+  /** Run a `!command` in the user's shell from `cwd`. Resolves with its output
+   *  and the context block to hand Claude on the next turn. */
+  runShellCommand(
+    command: string,
+    cwd: string
+  ): Promise<{ result: ShellCommandResult; context: string }>
   /** Interrupt the current turn without ending the session. */
   cancelRun(runId: string): Promise<void>
   /** Stop a single background task (shell or subagent) without interrupting
@@ -418,6 +449,9 @@ export const IPC = {
   exportTranscript: 'claude:exportTranscript',
   startRun: 'claude:startRun',
   sendMessage: 'claude:sendMessage',
+  runShellCommand: 'claude:runShellCommand',
+  messageNeedsUser: 'claude:messageNeedsUser',
+  listModels: 'claude:listModels',
   cancelRun: 'claude:cancelRun',
   stopTask: 'claude:stopTask',
   endRun: 'claude:endRun',

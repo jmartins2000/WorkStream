@@ -166,9 +166,21 @@ function entryContent(entry: Record<string, unknown>): unknown {
 export function entryToMessage(entry: unknown, index: number): TranscriptMessage | null {
   if (!isRecord(entry)) return null
 
-  // Hide standalone meta entries (auto summaries, system bookkeeping).
+  // Only real conversation turns are shown. The CLI records many other entry
+  // types, and newer versions give several of them a `content` field
+  // (`api-request-blob` holds raw API payloads incl. injected system
+  // reminders, `queue-operation` holds queued task notifications,
+  // `attachment` holds environment/output-style notes) — rendering anything
+  // with content made that plumbing appear as messages typed by the user.
+  // Entries with no `type` at all (older formats) fall back to their role.
   const type = typeof entry.type === 'string' ? entry.type : ''
-  if (type === 'summary' || type === 'system') return null
+  if (type && type !== 'user' && type !== 'assistant') return null
+  // Injected by the runtime in the user's name (reminders, messages from
+  // other sessions) — never something the user typed.
+  if (entry.isMeta === true) return null
+  // The summary a compaction leaves behind is context for the model, not a
+  // message; the compact boundary note already marks the spot.
+  if (entry.isCompactSummary === true) return null
 
   const role = classifyRole(entry)
   const parts = contentToParts(entryContent(entry))

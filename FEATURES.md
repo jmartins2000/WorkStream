@@ -30,13 +30,16 @@ Agent SDK. Legend: ✅ done · 🟡 partial · ⬜ planned · 🚫 not applicabl
 - ✅ Interactive questions (AskUserQuestion) + answers
 - ✅ Tool permission prompts (allow once / always / deny)
 - ✅ Cancel / interrupt a run
-- ✅ Model selector (`/model`: default, opus, sonnet, haiku, fable, opusplan)
+- ✅ Model selector (`/model`) — list inherited from Claude Code for the account,
+  with versions ("Default (Opus 5.5)", "Sonnet 5.5", …)
 - ✅ Effort / thinking level (`/effort`: low…max)
 - ✅ Permission mode selector (default, acceptEdits, plan, bypassPermissions)
 - ✅ Streaming-input session — the runner stays alive across turns/results
 - ✅ Background task auto-continue: Bash `run_in_background` keeps the session
   open; the agent resumes and reports when it finishes, and pause-on-finish
-  re-fires (pulls you back from Stremio). Shows a "Background task running…" status.
+  re-fires (pulls you back from Stremio). A turn that ends while a task is
+  still running calls you back only if its closing message asks you to do
+  something (a quick yes/no check by a small model); otherwise you stay put. Shows a "Background task running…" status.
 - ✅ Mid-run model / mode switch — model & permission mode selectors stay live
   during a run and call `setModel`/`setPermissionMode` on the streaming query
   (effort remains start-time-only; the SDK has no mid-run setter for it)
@@ -49,6 +52,9 @@ Agent SDK. Legend: ✅ done · 🟡 partial · ⬜ planned · 🚫 not applicabl
 - ✅ Remote Control — settings toggle starts new sessions with the
   `remoteControlAtStartup` bridge so they appear on claude.ai/code; local
   command output (e.g. `/remote-control`'s link) now renders in the transcript
+- ✅ Shell commands (`!command`) — a prompt starting with `!` runs in the user's
+  login shell from the session cwd; output shows in the transcript and is
+  handed to Claude with the next message (no turn starts, like the CLI)
 - ⬜ Background tasks panel (`/tasks`) — list/controls view; auto-continue already works
 
 ## Context & cost
