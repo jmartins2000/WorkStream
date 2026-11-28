@@ -71,14 +71,17 @@ function cleanUserAgent(ua: string): string {
 }
 
 /**
- * Google's sign-in page fingerprints the browser beyond the user agent (client
- * hints carry no "Google Chrome" brand in Electron), so even the cleaned Chrome
- * UA gets "This browser or app may not be secure". It only applies those
- * checks to Chrome-like browsers, so on accounts.google.com — and nowhere
- * else — the media webviews present as Firefox.
+ * Google's sign-in page rejects a browser that CLAIMS to be plain Chrome but
+ * isn't ("This browser or app may not be secure"): the cleaned user agent says
+ * Chrome while the client hints carry no "Google Chrome" brand, and the
+ * mismatch is what gets flagged. The app's real, unmodified Electron user
+ * agent is accepted (measured: 3/3 accepted vs 0/3 for the cleaned UA, with a
+ * Firefox UA in between). So on accounts.google.com — and nowhere else — the
+ * media webviews use the honest UA; every other site keeps the cleaned one.
  */
-const GOOGLE_LOGIN_UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0'
+function googleLoginUserAgent(): string {
+  return app.userAgentFallback
+}
 
 function isGoogleLogin(url: string): boolean {
   try {
@@ -91,26 +94,23 @@ function isGoogleLogin(url: string): boolean {
 const googleLoginArmed = new WeakSet<Session>()
 
 /**
- * Keep request headers consistent with where the request is going: Firefox
- * (and no client hints, which Firefox never sends) to Google's sign-in host,
- * plain Chrome everywhere else. The second half matters on the way OUT of a
+ * Keep the User-Agent header consistent with where the request is going: the
+ * real Electron UA to Google's sign-in host, the cleaned Chrome UA everywhere
+ * else. The second half matters on the way OUT of a
  * login — the redirect back to the site is requested before the navigation
  * events can reset the webContents' user agent, and would otherwise carry the
- * Firefox one.
+ * sign-in one.
  */
 function armGoogleLoginHeaders(s: Session): void {
   if (googleLoginArmed.has(s)) return
   googleLoginArmed.add(s)
   s.webRequest.onBeforeSendHeaders((details, callback) => {
     const uaName = Object.keys(details.requestHeaders).find((n) => n.toLowerCase() === 'user-agent')
-    if (isGoogleLogin(details.url)) {
-      const requestHeaders: Record<string, string> = {}
-      for (const [name, value] of Object.entries(details.requestHeaders)) {
-        if (name.toLowerCase().startsWith('sec-ch-ua')) continue
-        requestHeaders[name] = name === uaName ? GOOGLE_LOGIN_UA : value
-      }
-      callback({ requestHeaders })
-    } else if (uaName && details.requestHeaders[uaName] === GOOGLE_LOGIN_UA) {
+    if (!uaName) {
+      callback({})
+    } else if (isGoogleLogin(details.url)) {
+      callback({ requestHeaders: { ...details.requestHeaders, [uaName]: googleLoginUserAgent() } })
+    } else if (details.requestHeaders[uaName] === googleLoginUserAgent()) {
       callback({
         requestHeaders: { ...details.requestHeaders, [uaName]: cleanUserAgent(s.getUserAgent()) }
       })
@@ -262,8 +262,8 @@ app.whenReady().then(() => {
     attachContextMenu(contents)
 
     // Media webviews and the popups they open (OAuth windows share the
-    // opener's session): present as Firefox while on Google's sign-in page so
-    // the login isn't rejected, and as plain Chrome everywhere else. Stremio's
+    // opener's session): use the real Electron user agent on Google's sign-in
+    // page so the login isn't rejected, and the cleaned one everywhere else. Stremio's
     // session is left alone, like every other request rewrite.
     const contentsSession = contents.session
     if (
@@ -274,7 +274,7 @@ app.whenReady().then(() => {
       const applyUserAgent = (url: string, isMainFrame: boolean): void => {
         if (!isMainFrame || contents.isDestroyed()) return
         const wanted = isGoogleLogin(url)
-          ? GOOGLE_LOGIN_UA
+          ? googleLoginUserAgent()
           : cleanUserAgent(contentsSession.getUserAgent())
         if (contents.getUserAgent() !== wanted) contents.setUserAgent(wanted)
       }
