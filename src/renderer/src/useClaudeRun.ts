@@ -58,6 +58,9 @@ export interface UseClaudeRun {
    *  (/context, /mcp, …) work before the first message is sent. */
   ensureSession: (cwd: string, settings?: RunSettings, remoteControl?: boolean) => Promise<void>
   cancel: () => void
+  /** Run a `!command` in the shell from `cwd`: its output shows in the
+   *  transcript and is handed to Claude with the next message (no turn starts). */
+  runShell: (command: string, cwd: string) => Promise<void>
   /** Reply to the pending input request. */
   respond: (response: InputResponse) => void
   /** Remove a task from monitoring and interrupt Claude's current turn. */
@@ -108,18 +111,34 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
   const queueRef = useRef<string[]>([])
   const [queuedPrompts, setQueuedPrompts] = useState<string[]>([])
 
+  // Output of `!commands` run since the last message. Like the CLI's bash
+  // mode, running one doesn't start a turn — the blocks ride along with the
+  // user's next message so Claude sees what happened.
+  const shellContextRef = useRef<string[]>([])
+  const takeShellContext = (): string[] | undefined => {
+    if (shellContextRef.current.length === 0) return undefined
+    const context = shellContextRef.current
+    shellContextRef.current = []
+    return context
+  }
+
+  // Task-list mirror: the event handler must know whether background work is
+  // still running when a turn completes.
+  const tasksRef = useRef<BackgroundTask[]>(backgroundTasks)
+  useEffect(() => {
+    tasksRef.current = backgroundTasks
+  }, [backgroundTasks])
+
+  // The text Claude closed the current turn with, and a counter that
+  // invalidates a pending "does this need the user?" check once things move on.
+  const lastAssistantTextRef = useRef('')
+  const turnCounterRef = useRef(0)
+
   // status mirror so callbacks can read the current value without re-binding.
   const statusRef = useRef<RunStatus>(status)
   useEffect(() => {
     statusRef.current = status
   }, [status])
-
-  // Task-list mirror for the same reason (the event handler must know whether
-  // background work is still running when a turn completes).
-  const tasksRef = useRef<BackgroundTask[]>(backgroundTasks)
-  useEffect(() => {
-    tasksRef.current = backgroundTasks
-  }, [backgroundTasks])
 
   /** Move all queued prompts into the transcript (they've been consumed). */
   const flushQueue = (): void => {
@@ -149,6 +168,8 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
       switch (event.type) {
         case 'started':
           if (event.sessionId) setSessionId(event.sessionId)
+          turnCounterRef.current++
+          lastAssistantTextRef.current = ''
           // A new turn began — any prompts queued mid-run are part of it now,
           // so this is where they join the transcript.
           flushQueue()
@@ -169,6 +190,13 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
           setStatus((s) => (s === 'awaiting-input' ? s : 'running'))
           setStreamingText('')
           setMessagesState((prev) => [...prev, event.message])
+          if (event.message.role === 'assistant') {
+            const text = event.message.parts
+              .filter((part) => part.kind === 'text')
+              .map((part) => (part.kind === 'text' ? part.text : ''))
+              .join('\n')
+            if (text.trim()) lastAssistantTextRef.current = text
+          }
           break
 
         case 'needsInput':
@@ -230,11 +258,27 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
           }
           setStatus(event.ok ? 'done' : 'error')
           setPendingRequest(null)
-          // Background work (shell command or subagent) still running: leave
-          // the user in their media tab — the agent auto-continues when the
-          // task reports in, and the watchdog covers stale ones. Attention is
-          // grabbed only when everything is actually done (or errored).
-          if (event.ok && tasksRef.current.length > 0) break
+          // Background work (shell command or subagent) still running: normally
+          // leave the user in their media tab — the agent auto-continues when
+          // the task reports in, and the watchdog covers stale ones. But Claude
+          // sometimes ends such a turn by asking for something only the user
+          // can do ("approve the prompt on your phone"), so check what it
+          // actually said before deciding to stay quiet.
+          if (event.ok && tasksRef.current.length > 0) {
+            const closing = lastAssistantTextRef.current
+            const turn = ++turnCounterRef.current
+            void window.claude
+              .messageNeedsUser(closing)
+              .catch(() => true)
+              .then((needsUser) => {
+                // Skip if things moved on meanwhile (new turn, or it finished
+                // for real — that completion handles its own call-back).
+                if (needsUser && turn === turnCounterRef.current && statusRef.current === 'done') {
+                  onAttentionRef.current()
+                }
+              })
+            break
+          }
           onAttentionRef.current()
           break
         }
@@ -270,6 +314,7 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
     setBackgroundTasks([])
     queueRef.current = []
     setQueuedPrompts([])
+    shellContextRef.current = []
   }, [])
 
   const start = useCallback(
@@ -283,7 +328,7 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
       if (activeRunId.current && statusRef.current === 'running') {
         queueRef.current = [...queueRef.current, trimmed]
         setQueuedPrompts(queueRef.current)
-        await window.claude.sendMessage(activeRunId.current, trimmed)
+        await window.claude.sendMessage(activeRunId.current, trimmed, takeShellContext())
         return
       }
 
@@ -299,12 +344,14 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
 
       // Push into the live session if one exists; otherwise open a new one
       // (resuming the on-disk session when we have its id).
+      const context = takeShellContext()
       if (activeRunId.current) {
-        await window.claude.sendMessage(activeRunId.current, trimmed)
+        await window.claude.sendMessage(activeRunId.current, trimmed, context)
       } else {
         setStreamingText('')
         const started = await window.claude.startRun({
           prompt: trimmed,
+          context,
           cwd,
           resumeSessionId: sessionId ?? undefined,
           settings,
@@ -335,6 +382,38 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
     },
     [sessionId]
   )
+
+  const runShell = useCallback(async (command: string, cwd: string) => {
+    const trimmed = command.trim()
+    if (!trimmed || !cwd) return
+    const id = `shell-${Date.now()}`
+    // A fence longer than any backtick run in the text, so output can't close it.
+    const block = (body: string): TranscriptMessage => {
+      const text = `$ ${trimmed}\n${body}`
+      const fence = '`'.repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((r) => r.length + 1)))
+      return {
+        id,
+        role: 'system',
+        parts: [{ kind: 'text', text: `${fence}\n${text}\n${fence}` }],
+        timestamp: Date.now()
+      }
+    }
+    setMessagesState((prev) => [...prev, block('(running…)')])
+    let body: string
+    try {
+      const { result, context } = await window.claude.runShellCommand(trimmed, cwd)
+      shellContextRef.current = [...shellContextRef.current, context]
+      const status = result.timedOut
+        ? '(timed out)'
+        : result.exitCode !== 0
+          ? `(exit code ${result.exitCode ?? 'unknown'})`
+          : ''
+      body = [result.stdout, result.stderr, status].filter(Boolean).join('\n') || '(no output)'
+    } catch (err) {
+      body = `(could not run: ${err instanceof Error ? err.message : String(err)})`
+    }
+    setMessagesState((prev) => prev.map((m) => (m.id === id ? block(body) : m)))
+  }, [])
 
   const cancel = useCallback(() => {
     if (activeRunId.current) window.claude.cancelRun(activeRunId.current)
@@ -396,6 +475,7 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
     start,
     ensureSession,
     cancel,
+    runShell,
     respond,
     killTask,
     snoozeTask,

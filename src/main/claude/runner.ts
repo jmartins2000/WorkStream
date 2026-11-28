@@ -60,7 +60,7 @@ const AUTO_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'To
  * resolves it from node_modules normally). The platform sub-package may be
  * hoisted or nested, so both layouts are checked.
  */
-function packagedClaudeExecutable(): string | undefined {
+export function packagedClaudeExecutable(): string | undefined {
   if (!app.isPackaged) return undefined
   const platformPkg = `claude-agent-sdk-${process.platform}-${process.arch}`
   const nm = join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai')
@@ -76,7 +76,7 @@ type Emit = (event: RunEvent) => void
 /** A manually-driven async stream of user turns that stays open for the session. */
 interface InputStream {
   iterable: AsyncGenerator<SDKUserMessage>
-  push: (text: string) => void
+  push: (text: string, context?: string[]) => void
   close: () => void
 }
 
@@ -115,10 +115,15 @@ function makeInputStream(): InputStream {
   }
   return {
     iterable: gen(),
-    push: (text: string) => {
+    push: (text: string, context?: string[]) => {
+      // Context (e.g. `!command` output) rides in the same user turn as
+      // separate blocks, ahead of the prompt.
+      const content = context?.length
+        ? [...context, text].map((t) => ({ type: 'text' as const, text: t }))
+        : text
       buffer.push({
         type: 'user',
-        message: { role: 'user', content: text },
+        message: { role: 'user', content },
         parent_tool_use_id: null
       })
       signal()
@@ -144,14 +149,14 @@ export function startRun(options: StartRunOptions, emit: Emit): string {
   const input = makeInputStream()
   const run: ActiveRun = { abort, input }
   activeRuns.set(runId, run)
-  if (options.prompt.trim()) input.push(options.prompt)
+  if (options.prompt.trim()) input.push(options.prompt, options.context)
   void drive(runId, options, emit, run)
   return runId
 }
 
 /** Push a follow-up turn into an already-live session. No-op if it's gone. */
-export function sendMessage(runId: string, prompt: string): void {
-  activeRuns.get(runId)?.input.push(prompt)
+export function sendMessage(runId: string, prompt: string, context?: string[]): void {
+  activeRuns.get(runId)?.input.push(prompt, context)
 }
 
 /**
