@@ -1,6 +1,18 @@
-import { useLayoutEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent
+} from 'react'
 
 interface ComposerProps {
+  /** True while this composer's cockpit is the pane in front. Each time it
+   *  becomes true the input takes focus, so the user can type straight away
+   *  when they are brought back from a media tab. */
+  active?: boolean
   running: boolean
   disabled: boolean
   commands: string[]
@@ -21,6 +33,7 @@ function bareName(command: string): string {
  * button shows Stop — mid-run sends go through Enter.
  */
 export function Composer({
+  active = true,
   running,
   disabled,
   commands,
@@ -29,6 +42,16 @@ export function Composer({
 }: ComposerProps): JSX.Element {
   const [value, setValue] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  // Take focus whenever the cockpit comes to the front (call-back from a media
+  // tab, clicking the Claude tab, app launch). Waits a frame so the pane is
+  // visible — a hidden element can't be focused. Skipped while Claude is
+  // waiting on a question/approval: that panel is what needs the user then.
+  useEffect(() => {
+    if (!active || disabled) return
+    const frame = requestAnimationFrame(() => inputRef.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [active, disabled])
 
   // Auto-grow: start at a single line and expand with content, capped so long
   // prompts scroll instead of swallowing the transcript.

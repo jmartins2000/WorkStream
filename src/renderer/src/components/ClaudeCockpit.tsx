@@ -46,6 +46,8 @@ function transcriptToMarkdown(messages: TranscriptMessage[]): string {
 }
 
 interface ClaudeCockpitProps {
+  /** True while this cockpit is the pane in front (not hidden behind a media tab). */
+  active?: boolean
   run: UseClaudeRun
   /** Called after the user hands control back to Claude (sent a prompt or
    *  answered a prompt), so the app can switch to Stremio. */
@@ -64,6 +66,7 @@ interface ClaudeCockpitProps {
 
 /** The full Claude Code workspace: session browser + transcript + composer. */
 export function ClaudeCockpit({
+  active = true,
   run,
   onHandOff,
   onAttention,
@@ -313,6 +316,7 @@ export function ClaudeCockpit({
           <InputPanel request={run.pendingRequest} onRespond={handleRespond} />
         )}
         <Composer
+          active={active}
           running={running}
           disabled={!canSend}
           commands={run.commands}
