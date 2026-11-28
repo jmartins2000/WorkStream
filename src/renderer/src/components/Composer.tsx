@@ -51,6 +51,11 @@ export function Composer({
       .slice(0, 8)
   }, [value, commands])
 
+  // `!` switches the composer into shell mode (like the CLI's bash mode): the
+  // text runs as a command instead of being sent to Claude. Make that obvious
+  // before Enter is pressed.
+  const shellMode = value.startsWith('!')
+
   const submit = (): void => {
     const trimmed = value.trim()
     if (!trimmed || disabled) return
@@ -66,7 +71,7 @@ export function Composer({
   }
 
   return (
-    <div className="composer">
+    <div className={'composer' + (shellMode ? ' composer--shell' : '')}>
       {suggestions.length > 0 && (
         <ul className="command-menu">
           {suggestions.map((name) => (
@@ -82,6 +87,12 @@ export function Composer({
           ))}
         </ul>
       )}
+      {shellMode && (
+        <div className="composer__shell-hint">
+          <span className="composer__shell-badge">Shell</span>
+          Runs as a command in this session's folder. Claude then wakes up and reads the output.
+        </div>
+      )}
       <div className="composer__row">
         <textarea
           ref={inputRef}
@@ -89,7 +100,7 @@ export function Composer({
           placeholder={
             running
               ? 'Claude is working — hit Enter to queue a message…'
-              : 'Message Claude…  (try / for commands)'
+              : 'Message Claude…  (/ for commands, ! to run a shell command)'
           }
           value={value}
           onChange={(event) => setValue(event.target.value)}
@@ -97,7 +108,7 @@ export function Composer({
           rows={1}
         />
         <div className="composer__actions">
-          {running ? (
+          {running && !shellMode ? (
             <button type="button" className="btn btn--danger" onClick={onCancel}>
               Stop
             </button>
@@ -108,7 +119,7 @@ export function Composer({
               onClick={submit}
               disabled={disabled || !value.trim()}
             >
-              Send
+              {shellMode ? 'Run' : 'Send'}
             </button>
           )}
         </div>

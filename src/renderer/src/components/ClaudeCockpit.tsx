@@ -126,6 +126,13 @@ export function ClaudeCockpit({
 
   const handleSend = (prompt: string): void => {
     if (!cwd) return
+    // `!command` runs in the shell (like the CLI's bash mode) instead of being
+    // sent as a message; Claude is then woken with the output. No hand-off to
+    // media: the user wants to see the output first.
+    if (prompt.startsWith('!')) {
+      void run.runShell(prompt.slice(1), cwd, settings, remoteControl)
+      return
+    }
     void run.start(prompt, cwd, settings, remoteControl)
     onHandOff()
   }

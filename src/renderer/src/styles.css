@@ -17,6 +17,8 @@
   --accent: #bd5b3d; /* fired clay */
   --accent-strong: #a94e32; /* clay pressed */
   --accent-tint: rgba(189, 91, 61, 0.1);
+  --shell: #a8327e; /* shell-mode composer (`!command`) */
+  --shell-tint: rgba(168, 50, 126, 0.08);
   --on-accent: #fbf9f4; /* text on clay */
   --danger: #b3402e;
   --danger-tint: rgba(179, 64, 46, 0.1);
@@ -45,6 +47,8 @@
   --accent: #d9794f; /* fired clay, brighter */
   --accent-strong: #e68a60;
   --accent-tint: rgba(217, 121, 79, 0.14);
+  --shell: #e879c2;
+  --shell-tint: rgba(232, 121, 194, 0.1);
   --on-accent: #fbf9f4;
   --danger: #e0795f;
   --danger-tint: rgba(224, 121, 95, 0.14);
@@ -1139,6 +1143,39 @@ body {
   text-align: left;
 }
 
+/* A folded run of routine tool calls ("Read 2 files, ran 3 shell commands"). */
+.activity__summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-dim);
+  cursor: pointer;
+  text-align: left;
+}
+
+.activity__summary:hover {
+  color: var(--text);
+}
+
+.activity__caret {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.activity__errors {
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.activity__parts {
+  margin-top: 8px;
+}
+
 .tool-chip--clickable {
   cursor: pointer;
 }
@@ -1262,6 +1299,43 @@ body {
 
 .composer__row:focus-within {
   border-color: var(--accent);
+}
+
+/* Shell mode: the prompt starts with `!` and will run as a command. */
+.composer--shell .composer__row,
+.composer--shell .composer__row:focus-within {
+  border-color: var(--shell);
+  background: var(--shell-tint);
+}
+
+.composer--shell .composer__input {
+  font-family: var(--mono);
+  font-size: 0.93em;
+}
+
+.composer--shell .btn--primary {
+  background: var(--shell);
+  border-color: var(--shell);
+}
+
+.composer__shell-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.composer__shell-badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--shell);
+  border: 1px solid var(--shell);
+  border-radius: 6px;
+  padding: 1px 6px;
 }
 
 /* ============================================================================

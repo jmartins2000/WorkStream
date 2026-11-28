@@ -60,7 +60,7 @@ const AUTO_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'To
  * resolves it from node_modules normally). The platform sub-package may be
  * hoisted or nested, so both layouts are checked.
  */
-function packagedClaudeExecutable(): string | undefined {
+export function packagedClaudeExecutable(): string | undefined {
   if (!app.isPackaged) return undefined
   const platformPkg = `claude-agent-sdk-${process.platform}-${process.arch}`
   const nm = join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai')
