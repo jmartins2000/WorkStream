@@ -42,8 +42,12 @@ import {
   setRunPermissionMode,
   startRun,
   stopTask,
+  backgroundRunningTasks,
   toggleMcpServer
 } from './claude/runner.js'
+import { messageNeedsUser } from './claude/attention.js'
+import { listModels } from './claude/models.js'
+import { formatShellContext, runShellCommand } from './claude/shell.js'
 import * as stremioServer from './stremio/server.js'
 import { setAdblock } from './adblock.js'
 import { checkForUpdate } from './update/checker.js'
@@ -123,6 +127,15 @@ export function registerIpcHandlers(): void {
     return { runId }
   })
 
+  ipcMain.handle(IPC.listModels, () => listModels())
+
+  ipcMain.handle(IPC.messageNeedsUser, (_event, message: string) => messageNeedsUser(message))
+
+  ipcMain.handle(IPC.runShellCommand, async (_event, command: string, cwd: string) => {
+    const result = await runShellCommand(command, cwd)
+    return { result, context: formatShellContext(command, result) }
+  })
+
   ipcMain.handle(IPC.sendMessage, (_event, runId: string, prompt: string) => {
     sendMessage(runId, prompt)
   })
@@ -130,6 +143,10 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.cancelRun, (_event, runId: string) => {
     cancelRun(runId)
   })
+
+  ipcMain.handle(IPC.backgroundRunningTasks, (_event, runId: string) =>
+    backgroundRunningTasks(runId)
+  )
 
   ipcMain.handle(IPC.stopTask, (_event, runId: string, taskId: string) => stopTask(runId, taskId))
 

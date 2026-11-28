@@ -15,6 +15,7 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { app, ipcMain, session } from 'electron'
 import { ElectronBlocker } from '@ghostery/adblocker-electron'
+import { guardPreflightRedirect } from './preflightGuard.js'
 
 /**
  * enableBlockingInSession registers these ipcMain handlers GLOBALLY on every
@@ -77,7 +78,15 @@ export async function setAdblock(enabled: boolean, partitions: string[]): Promis
       if (!enabledPartitions.has(partition)) {
         try {
           for (const channel of GHOSTERY_IPC_CHANNELS) ipcMain.removeHandler(channel)
-          blocker.enableBlockingInSession(session.fromPartition(partition))
+          const target = session.fromPartition(partition)
+          blocker.enableBlockingInSession(target)
+          // The blocker answers some ad requests with a redirect to an empty
+          // resource. Doing that to a CORS preflight crashes Electron (see
+          // preflightGuard.ts), so re-register its listener behind the guard.
+          target.webRequest.onBeforeRequest(
+            { urls: ['<all_urls>'] },
+            guardPreflightRedirect((details, callback) => blocker.onBeforeRequest(details, callback))
+          )
           enabledPartitions.add(partition)
         } catch (err) {
           // Isolate per-partition failures — the rest must still enable.

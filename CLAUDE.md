@@ -73,5 +73,5 @@ Owns one logical conversation (transcript, streaming, pending input, status). Th
 ## Conventions
 
 - Adding an IPC method: add the type to `ClaudeBridge` + channel to `IPC` in `src/shared/types.ts`, implement the handler in `src/main/ipc.ts`, and expose it in `src/preload/index.ts`. All three stay in lockstep.
-- `RunModel`/`RunEffort`/`RunPermissionMode` are `as const` arrays in `types.ts`; the runner maps them to SDK `Options` (note: `model: 'default'` means leave the SDK option unset).
+- `RunEffort`/`RunPermissionMode` are `as const` arrays in `types.ts`; the runner maps them to SDK `Options`. `RunModel` is a plain string: the selector's list comes from Claude Code at runtime (`claude/models.ts`, the SDK's `supportedModels()`), so don't hard-code model names (note: `model: 'default'` means leave the SDK option unset).
 - ESLint relies on tsc for undefined identifiers (`no-undef` off); unused args must be `_`-prefixed.

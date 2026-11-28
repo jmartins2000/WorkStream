@@ -46,6 +46,8 @@ function transcriptToMarkdown(messages: TranscriptMessage[]): string {
 }
 
 interface ClaudeCockpitProps {
+  /** True while this cockpit is the pane in front (not hidden behind a media tab). */
+  active?: boolean
   run: UseClaudeRun
   /** Called after the user hands control back to Claude (sent a prompt or
    *  answered a prompt), so the app can switch to Stremio. */
@@ -64,6 +66,7 @@ interface ClaudeCockpitProps {
 
 /** The full Claude Code workspace: session browser + transcript + composer. */
 export function ClaudeCockpit({
+  active = true,
   run,
   onHandOff,
   onAttention,
@@ -126,6 +129,13 @@ export function ClaudeCockpit({
 
   const handleSend = (prompt: string): void => {
     if (!cwd) return
+    // `!command` runs in the shell (like the CLI's bash mode) instead of being
+    // sent as a message; Claude is then woken with the output. No hand-off to
+    // media: the user wants to see the output first.
+    if (prompt.startsWith('!')) {
+      void run.runShell(prompt.slice(1), cwd, settings, remoteControl)
+      return
+    }
     void run.start(prompt, cwd, settings, remoteControl)
     onHandOff()
   }
@@ -300,17 +310,20 @@ export function ClaudeCockpit({
           streamingText={run.streamingText}
           running={running}
           queuedPrompts={run.queuedPrompts}
+          onSendNow={run.backgroundRunning}
         />
         {run.error && <div className="error-banner">{run.error}</div>}
         {run.pendingRequest && (
           <InputPanel request={run.pendingRequest} onRespond={handleRespond} />
         )}
         <Composer
+          active={active}
           running={running}
           disabled={!canSend}
           commands={run.commands}
           onSend={handleSend}
           onCancel={run.cancel}
+          onBackground={run.backgroundRunning}
         />
       </section>
 

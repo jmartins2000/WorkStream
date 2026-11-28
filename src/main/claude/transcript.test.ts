@@ -288,4 +288,39 @@ describe('truncateTitle', () => {
   it('falls back for empty input', () => {
     expect(truncateTitle('   ')).toBe('(no prompt)')
   })
+
+  describe('internal entry types', () => {
+    const line = (entry: Record<string, unknown>): string => JSON.stringify(entry)
+
+    it('never renders bookkeeping entries that carry content as user messages', () => {
+      const raw = [
+        line({ type: 'user', uuid: 'u1', message: { role: 'user', content: 'Real prompt' } }),
+        line({
+          type: 'api-request-blob',
+          role: 'user',
+          content: '<system-reminder>\n[SYSTEM NOTIFICATION - NOT USER INPUT]\n…</system-reminder>'
+        }),
+        line({ type: 'api-request-blob', role: 'system', content: '# Environment update\n - Primary working directory: /x' }),
+        line({ type: 'queue-operation', operation: 'enqueue', content: 'Real prompt' }),
+        line({ type: 'attachment', attachment: { type: 'output_style', style: 'Concise' }, content: 'Concise output style is active.' }),
+        line({ type: 'assistant', uuid: 'a1', message: { role: 'assistant', content: [{ type: 'text', text: 'Answer' }] } })
+      ].join('\n')
+      const messages = parseTranscript(raw)
+      expect(messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    })
+
+    it('hides runtime-injected meta entries and compaction summaries', () => {
+      const raw = [
+        line({ type: 'user', isMeta: true, message: { role: 'user', content: 'Another Claude session sent a message: hi' } }),
+        line({ type: 'user', isCompactSummary: true, message: { role: 'user', content: 'This session is being continued from a previous conversation…' } }),
+        line({ type: 'user', message: { role: 'user', content: 'Typed by the user' } })
+      ].join('\n')
+      expect(parseTranscript(raw)).toHaveLength(1)
+    })
+
+    it('still renders untyped legacy entries by role', () => {
+      const raw = line({ message: { role: 'assistant', content: [{ type: 'text', text: 'Legacy' }] } })
+      expect(parseTranscript(raw).map((m) => m.role)).toEqual(['assistant'])
+    })
+  })
 })
