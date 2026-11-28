@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { MessagePart, TranscriptMessage } from '../../../shared/types'
+import { groupTranscript, type TranscriptRow } from '../../../shared/toolGroups'
 import { Markdown } from './Markdown'
 
 interface TranscriptProps {
@@ -9,6 +10,8 @@ interface TranscriptProps {
   /** Prompts sent mid-run, waiting for the CLI to start their turn. Rendered
    *  dimmed at the bottom; they join `messages` at their injection point. */
   queuedPrompts?: string[]
+  /** Background what is running so the queued messages are picked up now. */
+  onSendNow?: () => void
 }
 
 const ROLE_LABEL: Record<TranscriptMessage['role'], string> = {
@@ -103,6 +106,48 @@ function Part({ part }: { part: MessagePart }): JSX.Element | null {
 }
 
 /**
+ * A folded run of routine tool calls: one summary line, expandable to the
+ * individual calls. While Claude is still working on it (`live`), the most
+ * recent call stays visible underneath so there is always a sign of progress.
+ */
+function Activity({
+  row,
+  live
+}: {
+  row: Extract<TranscriptRow, { kind: 'activity' }>
+  live: boolean
+}): JSX.Element {
+  const [open, setOpen] = useState(false)
+  const lastTool = [...row.parts].reverse().find((part) => part.kind === 'tool')
+  return (
+    <article className="message message--assistant activity">
+      <button type="button" className="activity__summary" onClick={() => setOpen((o) => !o)}>
+        <span className="activity__caret">{open ? '▾' : '▸'}</span>
+        {row.summary}
+        {row.errors > 0 && (
+          <span className="activity__errors">
+            {row.errors} {row.errors === 1 ? 'error' : 'errors'}
+          </span>
+        )}
+      </button>
+      {open ? (
+        <div className="message__parts activity__parts">
+          {row.parts.map((part, index) => (
+            <Part key={index} part={part} />
+          ))}
+        </div>
+      ) : (
+        live && lastTool && (
+          <div className="message__parts activity__parts">
+            <Part part={lastTool} />
+          </div>
+        )
+      )}
+    </article>
+  )
+}
+
+/**
  * Scrolling list of curated conversation messages plus the live stream.
  *
  * Only the most recent PAGE_SIZE messages are rendered initially. Scrolling
@@ -113,7 +158,8 @@ export function Transcript({
   messages,
   streamingText,
   running,
-  queuedPrompts = []
+  queuedPrompts = [],
+  onSendNow
 }: TranscriptProps): JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -129,6 +175,7 @@ export function Transcript({
 
   const hasMore = visibleCount < messages.length
   const visibleMessages = messages.slice(-visibleCount)
+  const rows = groupTranscript(visibleMessages)
 
   // Reset windowing whenever the session changes (different first message id).
   // Mark pendingScrollToBottomRef so the visibleCount effect scrolls to the
@@ -192,7 +239,13 @@ export function Transcript({
         <p className="transcript__more">↑ {messages.length - visibleCount} older messages</p>
       )}
 
-      {visibleMessages.map((message) => (
+      {rows.map((row, rowIndex) => {
+        if (row.kind === 'activity') {
+          const live = running && !streamingText && rowIndex === rows.length - 1
+          return <Activity key={`activity-${row.id}`} row={row} live={live} />
+        }
+        const message = row.message
+        return (
         <article key={message.id} className={`message message--${message.role}`}>
           <header className="message__role">
             {ROLE_LABEL[message.role]}
@@ -211,7 +264,8 @@ export function Transcript({
             ))}
           </div>
         </article>
-      ))}
+        )
+      })}
 
       {streamingText && (
         <article className="message message--assistant message--streaming">
@@ -229,6 +283,16 @@ export function Transcript({
           <header className="message__role">
             You
             <span className="message__queued-badge">queued</span>
+            {onSendNow && i === 0 && (
+              <button
+                type="button"
+                className="message__send-now"
+                onClick={onSendNow}
+                title="Move the running command to the background; Claude picks this up right away and the command keeps running"
+              >
+                Send now
+              </button>
+            )}
           </header>
           <div className="message__parts">
             <div className="message__text">{text}</div>
