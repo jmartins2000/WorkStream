@@ -7,6 +7,7 @@ import {
   session,
   shell,
   type MenuItemConstructorOptions,
+  type Session,
   type WebContents
 } from 'electron'
 import { broadcastStremioStatus, registerIpcHandlers } from './ipc.js'
@@ -67,6 +68,56 @@ function cleanUserAgent(ua: string): string {
   return ua
     .replace(/ workstream\/\S+/i, '')
     .replace(/ Electron\/\S+/, '')
+}
+
+/**
+ * Google's sign-in page fingerprints the browser beyond the user agent (client
+ * hints carry no "Google Chrome" brand in Electron), so even the cleaned Chrome
+ * UA gets "This browser or app may not be secure". It only applies those
+ * checks to Chrome-like browsers, so on accounts.google.com — and nowhere
+ * else — the media webviews present as Firefox.
+ */
+const GOOGLE_LOGIN_UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0'
+
+function isGoogleLogin(url: string): boolean {
+  try {
+    return new URL(url).hostname === 'accounts.google.com'
+  } catch {
+    return false
+  }
+}
+
+const googleLoginArmed = new WeakSet<Session>()
+
+/**
+ * Keep request headers consistent with where the request is going: Firefox
+ * (and no client hints, which Firefox never sends) to Google's sign-in host,
+ * plain Chrome everywhere else. The second half matters on the way OUT of a
+ * login — the redirect back to the site is requested before the navigation
+ * events can reset the webContents' user agent, and would otherwise carry the
+ * Firefox one.
+ */
+function armGoogleLoginHeaders(s: Session): void {
+  if (googleLoginArmed.has(s)) return
+  googleLoginArmed.add(s)
+  s.webRequest.onBeforeSendHeaders((details, callback) => {
+    const uaName = Object.keys(details.requestHeaders).find((n) => n.toLowerCase() === 'user-agent')
+    if (isGoogleLogin(details.url)) {
+      const requestHeaders: Record<string, string> = {}
+      for (const [name, value] of Object.entries(details.requestHeaders)) {
+        if (name.toLowerCase().startsWith('sec-ch-ua')) continue
+        requestHeaders[name] = name === uaName ? GOOGLE_LOGIN_UA : value
+      }
+      callback({ requestHeaders })
+    } else if (uaName && details.requestHeaders[uaName] === GOOGLE_LOGIN_UA) {
+      callback({
+        requestHeaders: { ...details.requestHeaders, [uaName]: cleanUserAgent(s.getUserAgent()) }
+      })
+    } else {
+      callback({})
+    }
+  })
 }
 
 // In dev mode (unpackaged), Electron doesn't reliably pick up package.json's
@@ -209,6 +260,31 @@ app.whenReady().then(() => {
   // opener gets its postMessage callback.
   app.on('web-contents-created', (_event, contents) => {
     attachContextMenu(contents)
+
+    // Media webviews and the popups they open (OAuth windows share the
+    // opener's session): present as Firefox while on Google's sign-in page so
+    // the login isn't rejected, and as plain Chrome everywhere else. Stremio's
+    // session is left alone, like every other request rewrite.
+    const contentsSession = contents.session
+    if (
+      contentsSession !== session.defaultSession &&
+      contentsSession !== session.fromPartition('persist:stremio')
+    ) {
+      armGoogleLoginHeaders(contentsSession)
+      const applyUserAgent = (url: string, isMainFrame: boolean): void => {
+        if (!isMainFrame || contents.isDestroyed()) return
+        const wanted = isGoogleLogin(url)
+          ? GOOGLE_LOGIN_UA
+          : cleanUserAgent(contentsSession.getUserAgent())
+        if (contents.getUserAgent() !== wanted) contents.setUserAgent(wanted)
+      }
+      contents.on('did-start-navigation', (_e, url, _isInPlace, isMainFrame) =>
+        applyUserAgent(url, isMainFrame)
+      )
+      contents.on('did-redirect-navigation', (_e, url, _isInPlace, isMainFrame) =>
+        applyUserAgent(url, isMainFrame)
+      )
+    }
     if (contents.getType() === 'webview') {
       contents.setWindowOpenHandler(() => ({ action: 'allow' }))
 
