@@ -169,9 +169,21 @@ export const DEFAULT_RUN_SETTINGS: RunSettings = {
   permissionMode: 'bypassPermissions'
 }
 
+/** Outcome of a `!command` run from the composer. */
+export interface ShellCommandResult {
+  stdout: string
+  stderr: string
+  /** Null when the command could not be started or was killed. */
+  exitCode: number | null
+  timedOut: boolean
+}
+
 /** Options for starting a new or resumed run. */
 export interface StartRunOptions {
   prompt: string
+  /** Extra context blocks sent ahead of the prompt in the same user turn —
+   *  the output of `!commands` the user ran since their last message. */
+  context?: string[]
   /** Working directory to run Claude Code in. */
   cwd: string
   /** Existing session id to resume; omit to start a fresh session. */
@@ -336,7 +348,16 @@ export interface ClaudeBridge {
   exportTranscript(defaultName: string, content: string): Promise<string | null>
   startRun(options: StartRunOptions): Promise<StartRunResult>
   /** Send a follow-up turn into an already-live streaming session. */
-  sendMessage(runId: string, prompt: string): Promise<void>
+  sendMessage(runId: string, prompt: string, context?: string[]): Promise<void>
+  /** Does this closing assistant message ask the user to act now? Used when a
+   *  turn ends with background tasks still running, to decide on a call-back. */
+  messageNeedsUser(message: string): Promise<boolean>
+  /** Run a `!command` in the user's shell from `cwd`. Resolves with its output
+   *  and the context block to hand Claude on the next turn. */
+  runShellCommand(
+    command: string,
+    cwd: string
+  ): Promise<{ result: ShellCommandResult; context: string }>
   /** Interrupt the current turn without ending the session. */
   cancelRun(runId: string): Promise<void>
   /** Stop a single background task (shell or subagent) without interrupting
@@ -418,6 +439,8 @@ export const IPC = {
   exportTranscript: 'claude:exportTranscript',
   startRun: 'claude:startRun',
   sendMessage: 'claude:sendMessage',
+  runShellCommand: 'claude:runShellCommand',
+  messageNeedsUser: 'claude:messageNeedsUser',
   cancelRun: 'claude:cancelRun',
   stopTask: 'claude:stopTask',
   endRun: 'claude:endRun',
