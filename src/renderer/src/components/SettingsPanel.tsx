@@ -2,6 +2,7 @@ import { useEffect, useState, type JSX } from 'react'
 import type { RunSettings } from '../../../shared/types'
 import type { MediaTabConfig } from '../useSettings'
 import { RunSettingsBar } from './RunSettings'
+import { playAttentionPing } from '../ping'
 
 const WATCHDOG_PRESETS: { label: string; ms: number }[] = [
   { label: '5 min', ms: 5 * 60 * 1000 },
@@ -18,6 +19,8 @@ interface SettingsPanelProps {
   onRunDefaultsChange: (defaults: RunSettings) => void
   remoteControl: boolean
   onRemoteControlChange: (enabled: boolean) => void
+  attentionSound: boolean
+  onAttentionSoundChange: (enabled: boolean) => void
   mediaTabs: MediaTabConfig[]
   onMediaTabsChange: (tabs: MediaTabConfig[]) => void
   adblock: boolean
@@ -48,6 +51,8 @@ export function SettingsPanel({
   onRunDefaultsChange,
   remoteControl,
   onRemoteControlChange,
+  attentionSound,
+  onAttentionSoundChange,
   mediaTabs,
   onMediaTabsChange,
   adblock,
@@ -133,6 +138,27 @@ export function SettingsPanel({
                 </span>
               </label>
               <RunSettingsBar settings={runDefaults} onChange={onRunDefaultsChange} disabled={false} />
+            </div>
+          </section>
+
+          <section className="settings-section">
+            <h3 className="settings-section__title">Call-back sound</h3>
+            <div className="settings-field">
+              <label className="settings-field__label settings-field__label--row">
+                <input
+                  type="checkbox"
+                  checked={attentionSound}
+                  onChange={(e) => {
+                    onAttentionSoundChange(e.target.checked)
+                    if (e.target.checked) playAttentionPing()
+                  }}
+                />
+                Play a soft chime when I'm brought back
+                <span className="settings-field__hint">
+                  Sounds when an agent finishes or needs you and WorkStream switches you from an
+                  entertainment tab back to it. Turning it on plays it once as a preview.
+                </span>
+              </label>
             </div>
           </section>
 

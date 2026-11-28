@@ -12,6 +12,7 @@ import { useCodexRun } from './useCodexRun'
 import { useSettings } from './useSettings'
 import { useTheme } from './useTheme'
 import { useUpdate } from './useUpdate'
+import { playAttentionPing } from './ping'
 import logoUrl from './assets/icon.png'
 import logoMarkUrl from './assets/icon-mark.png'
 
@@ -40,6 +41,7 @@ export function App(): JSX.Element {
     setRemoteControl,
     setMediaTabs,
     setAdblock,
+    setAttentionSound,
     setClaudeEnabled,
     setCodexEnabled
   } = useSettings()
@@ -73,7 +75,16 @@ export function App(): JSX.Element {
   // An agent needs the user: pause all media, exit any fullscreen, then show
   // THAT agent's cockpit. exitFullscreen must be awaited — the fullscreen
   // overlay covers the pane until the browser tears it down.
+  // Mirrors for the attention callback, which is created once.
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const attentionSoundRef = useRef(settings.attentionSound)
+  attentionSoundRef.current = settings.attentionSound
+
   const attentionTo = useCallback(async (target: 'claude' | 'codex') => {
+    // Chime only when the user is actually being brought back from somewhere
+    // else — not when they are already looking at that cockpit.
+    const broughtBack = viewRef.current !== target
     const panes = [...paneRefs.current.values()].filter(
       (handle): handle is MediaHandle => handle !== null
     )
@@ -84,6 +95,7 @@ export function App(): JSX.Element {
       // Don't let a fullscreen-exit failure block showing the cockpit.
     }
     setView(target)
+    if (broughtBack && attentionSoundRef.current) playAttentionPing()
   }, [])
 
   const handleAttention = useCallback(async () => attentionTo('claude'), [attentionTo])
@@ -302,6 +314,7 @@ export function App(): JSX.Element {
         {settings.claudeEnabled && (
         <div className={'pane pane--claude' + (view === 'claude' ? ' pane--front' : '')}>
           <ClaudeCockpit
+            active={view === 'claude'}
             run={run}
             onHandOff={handleHandOff}
             onAttention={() => void handleAttention()}
@@ -319,6 +332,8 @@ export function App(): JSX.Element {
             onRunDefaultsChange={setRunDefaults}
             remoteControl={settings.remoteControl}
             onRemoteControlChange={setRemoteControl}
+            attentionSound={settings.attentionSound}
+            onAttentionSoundChange={setAttentionSound}
             mediaTabs={settings.mediaTabs}
             onMediaTabsChange={setMediaTabs}
             adblock={settings.adblock}
