@@ -145,8 +145,16 @@ export type RunEvent =
   | { type: 'closed'; runId: string; sessionId: string | null }
 
 /** Model aliases offered in the UI (maps to the SDK `model` option). */
-export const RUN_MODELS = ['default', 'opus', 'sonnet', 'haiku', 'fable', 'opusplan'] as const
-export type RunModel = (typeof RUN_MODELS)[number]
+export type RunModel = string
+
+/** One entry of the model selector, as offered by Claude Code for the account. */
+export interface ModelOption {
+  /** Value passed to the SDK ('default', an alias like 'sonnet', or a full id). */
+  value: string
+  /** Display name including the version, e.g. "Sonnet 5.5", "Default (Opus 5.5)". */
+  label: string
+  description?: string
+}
 
 /** Reasoning effort levels (maps to the SDK `effort` option). */
 export const RUN_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
@@ -349,6 +357,8 @@ export interface ClaudeBridge {
   startRun(options: StartRunOptions): Promise<StartRunResult>
   /** Send a follow-up turn into an already-live streaming session. */
   sendMessage(runId: string, prompt: string, context?: string[]): Promise<void>
+  /** Models Claude Code offers for this account (what `/model` lists). */
+  listModels(): Promise<ModelOption[]>
   /** Does this closing assistant message ask the user to act now? Used when a
    *  turn ends with background tasks still running, to decide on a call-back. */
   messageNeedsUser(message: string): Promise<boolean>
@@ -441,6 +451,7 @@ export const IPC = {
   sendMessage: 'claude:sendMessage',
   runShellCommand: 'claude:runShellCommand',
   messageNeedsUser: 'claude:messageNeedsUser',
+  listModels: 'claude:listModels',
   cancelRun: 'claude:cancelRun',
   stopTask: 'claude:stopTask',
   endRun: 'claude:endRun',

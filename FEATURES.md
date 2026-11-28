@@ -30,7 +30,8 @@ Agent SDK. Legend: ✅ done · 🟡 partial · ⬜ planned · 🚫 not applicabl
 - ✅ Interactive questions (AskUserQuestion) + answers
 - ✅ Tool permission prompts (allow once / always / deny)
 - ✅ Cancel / interrupt a run
-- ✅ Model selector (`/model`: default, opus, sonnet, haiku, fable, opusplan)
+- ✅ Model selector (`/model`) — list inherited from Claude Code for the account,
+  with versions ("Default (Opus 5.5)", "Sonnet 5.5", …)
 - ✅ Effort / thinking level (`/effort`: low…max)
 - ✅ Permission mode selector (default, acceptEdits, plan, bypassPermissions)
 - ✅ Streaming-input session — the runner stays alive across turns/results
