@@ -13,6 +13,7 @@ import {
 import { broadcastStremioStatus, registerIpcHandlers } from './ipc.js'
 import * as stremioServer from './stremio/server.js'
 import { setAdblock } from './adblock.js'
+import { guardPreflightRedirect } from './preflightGuard.js'
 import { stopCodexServer } from './codex/runner.js'
 
 /** Partitions backing the media webviews (Stremio / YouTube / Browser). */
@@ -221,7 +222,8 @@ app.whenReady().then(() => {
 
   session.fromPartition('persist:stremio').webRequest.onBeforeRequest(
     { urls: ['http://127.0.0.1:11470/hlsv2/*'] },
-    (details, callback) => {
+    // Guarded: redirecting a CORS preflight crashes Electron (preflightGuard.ts).
+    guardPreflightRedirect((details, callback) => {
       try {
         const url = new URL(details.url)
         const mediaUrl = url.searchParams.get('mediaURL') ?? ''
@@ -239,7 +241,7 @@ app.whenReady().then(() => {
         // Malformed URL — pass through untouched.
       }
       callback({})
-    }
+    })
   )
 
   // Every webContents (main window, webviews, popups) gets a context menu;
