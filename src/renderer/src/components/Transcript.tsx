@@ -10,6 +10,8 @@ interface TranscriptProps {
   /** Prompts sent mid-run, waiting for the CLI to start their turn. Rendered
    *  dimmed at the bottom; they join `messages` at their injection point. */
   queuedPrompts?: string[]
+  /** Background what is running so the queued messages are picked up now. */
+  onSendNow?: () => void
 }
 
 const ROLE_LABEL: Record<TranscriptMessage['role'], string> = {
@@ -156,7 +158,8 @@ export function Transcript({
   messages,
   streamingText,
   running,
-  queuedPrompts = []
+  queuedPrompts = [],
+  onSendNow
 }: TranscriptProps): JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -280,6 +283,16 @@ export function Transcript({
           <header className="message__role">
             You
             <span className="message__queued-badge">queued</span>
+            {onSendNow && i === 0 && (
+              <button
+                type="button"
+                className="message__send-now"
+                onClick={onSendNow}
+                title="Move the running command to the background; Claude picks this up right away and the command keeps running"
+              >
+                Send now
+              </button>
+            )}
           </header>
           <div className="message__parts">
             <div className="message__text">{text}</div>

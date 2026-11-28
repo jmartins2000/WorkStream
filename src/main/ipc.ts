@@ -42,6 +42,7 @@ import {
   setRunPermissionMode,
   startRun,
   stopTask,
+  backgroundRunningTasks,
   toggleMcpServer
 } from './claude/runner.js'
 import { messageNeedsUser } from './claude/attention.js'
@@ -142,6 +143,10 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.cancelRun, (_event, runId: string) => {
     cancelRun(runId)
   })
+
+  ipcMain.handle(IPC.backgroundRunningTasks, (_event, runId: string) =>
+    backgroundRunningTasks(runId)
+  )
 
   ipcMain.handle(IPC.stopTask, (_event, runId: string, taskId: string) => stopTask(runId, taskId))
 

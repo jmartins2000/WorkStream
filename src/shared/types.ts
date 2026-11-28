@@ -143,6 +143,9 @@ export type RunEvent =
    * the session stays alive to receive follow-ups and background continuations.
    */
   | { type: 'closed'; runId: string; sessionId: string | null }
+  /** A top-level tool call returned. Queued user messages are injected by the
+   *  CLI right after this point, inside the running turn. */
+  | { type: 'toolResult'; runId: string }
 
 /** Model aliases offered in the UI (maps to the SDK `model` option). */
 export type RunModel = string
@@ -367,6 +370,9 @@ export interface ClaudeBridge {
   ): Promise<{ result: ShellCommandResult; context: string }>
   /** Interrupt the current turn without ending the session. */
   cancelRun(runId: string): Promise<void>
+  /** Move the running foreground command/subagent to the background (the
+   *  CLI's Ctrl+B) so a queued message is picked up right away. */
+  backgroundRunningTasks(runId: string): Promise<boolean>
   /** Stop a single background task (shell or subagent) without interrupting
    *  the rest of the session. */
   stopTask(runId: string, taskId: string): Promise<void>
@@ -451,6 +457,7 @@ export const IPC = {
   listModels: 'claude:listModels',
   cancelRun: 'claude:cancelRun',
   stopTask: 'claude:stopTask',
+  backgroundRunningTasks: 'claude:backgroundRunningTasks',
   endRun: 'claude:endRun',
   respondInput: 'claude:respondInput',
   getContextUsage: 'claude:getContextUsage',

@@ -56,6 +56,8 @@ const api: ClaudeBridge = {
       ClaudeBridge['runShellCommand']
     >,
   cancelRun: (runId: string) => ipcRenderer.invoke(IPC.cancelRun, runId) as Promise<void>,
+  backgroundRunningTasks: (runId: string) =>
+    ipcRenderer.invoke(IPC.backgroundRunningTasks, runId) as Promise<boolean>,
   stopTask: (runId: string, taskId: string) =>
     ipcRenderer.invoke(IPC.stopTask, runId, taskId) as Promise<void>,
   endRun: (runId: string) => ipcRenderer.invoke(IPC.endRun, runId) as Promise<void>,

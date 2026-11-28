@@ -18,6 +18,8 @@ interface ComposerProps {
   commands: string[]
   onSend: (prompt: string) => void
   onCancel: () => void
+  /** Move the running command to the background (the CLI's Ctrl+B). */
+  onBackground?: () => void
 }
 
 /** Normalize a slash-command name to a bare name without the leading slash. */
@@ -38,7 +40,8 @@ export function Composer({
   disabled,
   commands,
   onSend,
-  onCancel
+  onCancel,
+  onBackground
 }: ComposerProps): JSX.Element {
   const [value, setValue] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -146,6 +149,11 @@ export function Composer({
       event.preventDefault()
       submit()
     }
+    // Ctrl+B, as in the CLI: background whatever is running.
+    if (event.key === 'b' && event.ctrlKey && !event.metaKey && running && onBackground) {
+      event.preventDefault()
+      onBackground()
+    }
   }
 
   return (
@@ -177,7 +185,7 @@ export function Composer({
           className="composer__input"
           placeholder={
             running
-              ? 'Claude is working — hit Enter to queue a message…'
+              ? 'Claude is working — Enter queues a message, Ctrl+B backgrounds what is running…'
               : 'Message Claude…  (/ for commands, ! to run a shell command)'
           }
           value={value}
@@ -187,9 +195,21 @@ export function Composer({
         />
         <div className="composer__actions">
           {running && !shellMode ? (
-            <button type="button" className="btn btn--danger" onClick={onCancel}>
-              Stop
-            </button>
+            <>
+              {onBackground && (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={onBackground}
+                  title="Move the running command to the background so Claude carries on and picks up your message now (Ctrl+B)"
+                >
+                  Background
+                </button>
+              )}
+              <button type="button" className="btn btn--danger" onClick={onCancel}>
+                Stop
+              </button>
+            </>
           ) : (
             <button
               type="button"

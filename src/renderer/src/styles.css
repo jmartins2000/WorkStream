@@ -2229,6 +2229,22 @@ body {
   opacity: 0.55;
 }
 
+.message__send-now {
+  margin-left: 8px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+
+.message__send-now:hover {
+  background: var(--accent-tint);
+}
+
 .message__queued-badge {
   margin-left: 8px;
   font-size: 10px;

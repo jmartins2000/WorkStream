@@ -310,6 +310,7 @@ export function ClaudeCockpit({
           streamingText={run.streamingText}
           running={running}
           queuedPrompts={run.queuedPrompts}
+          onSendNow={run.backgroundRunning}
         />
         {run.error && <div className="error-banner">{run.error}</div>}
         {run.pendingRequest && (
@@ -322,6 +323,7 @@ export function ClaudeCockpit({
           commands={run.commands}
           onSend={handleSend}
           onCancel={run.cancel}
+          onBackground={run.backgroundRunning}
         />
       </section>
 

@@ -46,8 +46,12 @@ Agent SDK. Legend: ✅ done · 🟡 partial · ⬜ planned · 🚫 not applicabl
   during a run and call `setModel`/`setPermissionMode` on the streaming query
   (effort remains start-time-only; the SDK has no mid-run setter for it)
 - ✅ Message queuing while running — send a prompt mid-run and it's pushed into
-  the live streaming session; the agent picks it up at its next loop boundary
-  (CLI-style). Send stays enabled alongside Stop while Claude works.
+  the live streaming session; the agent picks it up after the tool call in
+  flight returns (CLI-style). Send stays enabled alongside Stop while Claude works.
+- ✅ Background what's running (Ctrl+B) — a Background button / "Send now" on a
+  queued message moves the running command or subagent to the background, so
+  the agent carries on and picks up the message at once; the task keeps
+  running and reports in when it finishes.
 - ✅ Plan mode workflow — ExitPlanMode renders a dedicated plan review (full
   markdown) with Approve & execute / Approve with auto-accept edits / Keep
   planning; approval flips the live session out of plan mode

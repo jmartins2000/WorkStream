@@ -269,6 +269,24 @@ export async function stopTask(runId: string, taskId: string): Promise<void> {
   await liveQuery(runId)?.stopTask(taskId)
 }
 
+/**
+ * Move whatever is running in the foreground (a shell command, a subagent) to
+ * the background — the CLI's Ctrl+B. The blocked tool call returns at once,
+ * the turn continues, and a queued user message is picked up right away; the
+ * task keeps running and reports in when it settles. Resolves false when
+ * there is no live session or backgrounding is unavailable.
+ */
+export async function backgroundRunningTasks(runId: string): Promise<boolean> {
+  const q = liveQuery(runId)
+  if (!q) return false
+  try {
+    return await q.backgroundTasks()
+  } catch (err) {
+    console.warn('[workstream] could not background tasks:', err)
+    return false
+  }
+}
+
 /** Reconnect an MCP server by name (throws on failure, like the SDK). */
 export async function reconnectMcpServer(runId: string, serverName: string): Promise<void> {
   const q = liveQuery(runId)
@@ -496,6 +514,20 @@ async function drive(
               runId,
               message: { id: msg.uuid, role: 'assistant', parts, timestamp: Date.now() }
             })
+          }
+          break
+        }
+
+        case 'user': {
+          // A top-level tool result: the boundary at which the CLI injects any
+          // user messages queued during the turn.
+          if (msg.parent_tool_use_id) break
+          const content = msg.message?.content
+          if (
+            Array.isArray(content) &&
+            content.some((block) => typeof block === 'object' && block?.type === 'tool_result')
+          ) {
+            emit({ type: 'toolResult', runId })
           }
           break
         }

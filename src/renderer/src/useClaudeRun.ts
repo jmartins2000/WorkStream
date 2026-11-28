@@ -59,6 +59,10 @@ export interface UseClaudeRun {
    *  (/context, /mcp, …) work before the first message is sent. */
   ensureSession: (cwd: string, settings?: RunSettings, remoteControl?: boolean) => Promise<void>
   cancel: () => void
+  /** Move the running foreground command/subagent to the background (the
+   *  CLI's Ctrl+B): Claude carries on at once and picks up queued messages,
+   *  while the task keeps running and reports in when it finishes. */
+  backgroundRunning: () => void
   /** Run a `!command` in the shell from `cwd`: its output shows in the
    *  transcript and is sent to Claude, which wakes up to read it (like the CLI). */
   runShell: (
@@ -173,6 +177,14 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
           lastAssistantTextRef.current = ''
           // A new turn began — any prompts queued mid-run are part of it now,
           // so this is where they join the transcript.
+          flushQueue()
+          break
+
+        case 'toolResult':
+          // The CLI injects messages queued mid-turn right after a tool
+          // returns — so this is where they join the conversation. (A message
+          // queued when no tool call is left starts its own turn instead and
+          // is flushed by that turn's 'started'.)
           flushQueue()
           break
 
@@ -442,6 +454,10 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
     if (activeRunId.current) window.claude.cancelRun(activeRunId.current)
   }, [])
 
+  const backgroundRunning = useCallback(() => {
+    if (activeRunId.current) void window.claude.backgroundRunningTasks(activeRunId.current)
+  }, [])
+
   const respond = useCallback(
     (response: InputResponse) => {
       if (!pendingRequest) return
@@ -498,6 +514,7 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
     start,
     ensureSession,
     cancel,
+    backgroundRunning,
     runShell,
     respond,
     killTask,
