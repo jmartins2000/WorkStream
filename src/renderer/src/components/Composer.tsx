@@ -53,6 +53,61 @@ export function Composer({
     return () => cancelAnimationFrame(frame)
   }, [active, disabled])
 
+  // Keep the prompt box reachable without clicking it. After being called
+  // back the user reads and clicks around the conversation, which drops focus
+  // — and then dictation tools (e.g. Wispr) find no text field to paste into.
+  //  - A plain click in the conversation (nothing selected, no field focused)
+  //    hands focus back here. A drag that selects text leaves focus alone so
+  //    Cmd+C still copies the selection.
+  //  - Pasting or typing while no field is focused goes into the prompt.
+  useEffect(() => {
+    if (!active || disabled) return
+    const isField = (el: Element | null): boolean =>
+      el instanceof HTMLElement &&
+      (el.tagName === 'INPUT' ||
+        el.tagName === 'TEXTAREA' ||
+        el.tagName === 'SELECT' ||
+        el.isContentEditable)
+    const noFieldFocused = (): boolean => !isField(document.activeElement)
+    // Modal panels (settings, memory editor, session info) own their own focus.
+    const inConversation = (target: EventTarget | null): boolean =>
+      target instanceof Element && target.closest('.cockpit__main') !== null
+
+    const onMouseUp = (event: MouseEvent): void => {
+      if (!inConversation(event.target)) return
+      // After the click's own handlers (buttons, links) have run.
+      setTimeout(() => {
+        const selection = window.getSelection()
+        if (noFieldFocused() && (!selection || selection.isCollapsed)) inputRef.current?.focus()
+      }, 0)
+    }
+
+    const onPaste = (event: ClipboardEvent): void => {
+      if (!noFieldFocused()) return
+      const text = event.clipboardData?.getData('text/plain')
+      if (!text) return
+      event.preventDefault()
+      setValue((current) => current + text)
+      inputRef.current?.focus()
+    }
+
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      // A printable key with no field focused: focus the prompt so the
+      // character lands in it. Shortcuts (Cmd/Ctrl/Alt) are left alone.
+      if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return
+      if (noFieldFocused()) inputRef.current?.focus()
+    }
+
+    document.addEventListener('mouseup', onMouseUp)
+    document.addEventListener('paste', onPaste)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mouseup', onMouseUp)
+      document.removeEventListener('paste', onPaste)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [active, disabled])
+
   // Auto-grow: start at a single line and expand with content, capped so long
   // prompts scroll instead of swallowing the transcript.
   useLayoutEffect(() => {
