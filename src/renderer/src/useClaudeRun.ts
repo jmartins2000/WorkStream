@@ -263,10 +263,21 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
             }
             return ''
           })
-          // Queued prompts mean the CLI is about to start the next turn for
-          // them — don't flip to done or grab the user's attention in between.
+          // Prompts still queued here were sent with no tool call left in the
+          // turn, so the CLI starts a new turn for them — don't flip to done
+          // or grab the user's attention in between. Safety net: if no new
+          // turn begins shortly, they were consumed some other way; settle the
+          // UI rather than leave a "queued" bubble and a busy status forever.
           if (queueRef.current.length > 0) {
             setPendingRequest(null)
+            const turn = turnCounterRef.current
+            const ok = event.ok
+            setTimeout(() => {
+              if (turn !== turnCounterRef.current || queueRef.current.length === 0) return
+              flushQueue()
+              setStatus(ok ? 'done' : 'error')
+              onAttentionRef.current()
+            }, 5000)
             break
           }
           setStatus(event.ok ? 'done' : 'error')
