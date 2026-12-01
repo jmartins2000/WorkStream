@@ -219,6 +219,8 @@ export function CodexTranscript({
                 </div>
               )
             }
+            // Codex messages carry no image parts; skip any defensively.
+            if (part.kind === 'image') return null
             return message.role === 'user' ? (
               <div key={index} className="cx-user-bubble">
                 {part.text}

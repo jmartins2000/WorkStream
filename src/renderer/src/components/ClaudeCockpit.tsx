@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import {
   DEFAULT_RUN_SETTINGS,
+  type ImageAttachment,
   type RunSettings,
   type SessionSummary,
   type TranscriptMessage
@@ -36,6 +37,7 @@ function transcriptToMarkdown(messages: TranscriptMessage[]): string {
         .map((part) => {
           if (part.kind === 'text') return part.text
           if (part.kind === 'thinking') return `_(thinking)_\n\n${part.text}`
+          if (part.kind === 'image') return '_(image)_'
           const head = `\`${part.name}${part.detail ? ': ' + part.detail : ''}\``
           return part.result ? `${head}\n\n\`\`\`\n${part.result}\n\`\`\`` : head
         })
@@ -46,6 +48,8 @@ function transcriptToMarkdown(messages: TranscriptMessage[]): string {
 }
 
 interface ClaudeCockpitProps {
+  /** True while this cockpit is the pane in front (not hidden behind a media tab). */
+  active?: boolean
   run: UseClaudeRun
   /** Called after the user hands control back to Claude (sent a prompt or
    *  answered a prompt), so the app can switch to Stremio. */
@@ -64,6 +68,7 @@ interface ClaudeCockpitProps {
 
 /** The full Claude Code workspace: session browser + transcript + composer. */
 export function ClaudeCockpit({
+  active = true,
   run,
   onHandOff,
   onAttention,
@@ -124,9 +129,16 @@ export function ClaudeCockpit({
     if (sessions.selectedProject) setCwd(sessions.selectedProject.cwd)
   }
 
-  const handleSend = (prompt: string): void => {
+  const handleSend = (prompt: string, images: ImageAttachment[] = []): void => {
     if (!cwd) return
-    void run.start(prompt, cwd, settings, remoteControl)
+    // `!command` runs in the shell (like the CLI's bash mode) instead of being
+    // sent as a message; Claude is then woken with the output. No hand-off to
+    // media: the user wants to see the output first.
+    if (prompt.startsWith('!')) {
+      void run.runShell(prompt.slice(1), cwd, settings, remoteControl)
+      return
+    }
+    void run.start(prompt, cwd, settings, remoteControl, images)
     onHandOff()
   }
 
@@ -141,6 +153,9 @@ export function ClaudeCockpit({
       if (next.model !== prev.model) void window.claude.setRunModel(run.runId, next.model)
       if (next.permissionMode !== prev.permissionMode) {
         void window.claude.setRunPermissionMode(run.runId, next.permissionMode)
+      }
+      if (next.outputStyle !== prev.outputStyle) {
+        void window.claude.setRunOutputStyle(run.runId, next.outputStyle)
       }
     }
   }
@@ -300,17 +315,20 @@ export function ClaudeCockpit({
           streamingText={run.streamingText}
           running={running}
           queuedPrompts={run.queuedPrompts}
+          onSendNow={run.backgroundRunning}
         />
         {run.error && <div className="error-banner">{run.error}</div>}
         {run.pendingRequest && (
           <InputPanel request={run.pendingRequest} onRespond={handleRespond} />
         )}
         <Composer
+          active={active}
           running={running}
           disabled={!canSend}
           commands={run.commands}
           onSend={handleSend}
           onCancel={run.cancel}
+          onBackground={run.backgroundRunning}
         />
       </section>
 

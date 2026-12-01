@@ -29,17 +29,19 @@ import {
   type Query,
   type SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
-import type {
-  AgentSummary,
-  CommandSummary,
-  ContextUsage,
-  InputResponse,
-  McpServerInfo,
-  RunEvent,
-  RunModel,
-  RunPermissionMode,
-  RunUsage,
-  StartRunOptions
+import {
+  DEFAULT_RUN_SETTINGS,
+  type AgentSummary,
+  type CommandSummary,
+  type ContextUsage,
+  type ImageAttachment,
+  type InputResponse,
+  type McpServerInfo,
+  type RunEvent,
+  type RunModel,
+  type RunPermissionMode,
+  type RunUsage,
+  type StartRunOptions
 } from '../../shared/types.js'
 import { contentToParts, toolDetail } from './transcript.js'
 import { parseQuestions, withAnswers } from './interaction.js'
@@ -60,7 +62,7 @@ const AUTO_ALLOWED_TOOLS = ['Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'To
  * resolves it from node_modules normally). The platform sub-package may be
  * hoisted or nested, so both layouts are checked.
  */
-function packagedClaudeExecutable(): string | undefined {
+export function packagedClaudeExecutable(): string | undefined {
   if (!app.isPackaged) return undefined
   const platformPkg = `claude-agent-sdk-${process.platform}-${process.arch}`
   const nm = join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '@anthropic-ai')
@@ -76,7 +78,7 @@ type Emit = (event: RunEvent) => void
 /** A manually-driven async stream of user turns that stays open for the session. */
 interface InputStream {
   iterable: AsyncGenerator<SDKUserMessage>
-  push: (text: string) => void
+  push: (text: string, images?: ImageAttachment[]) => void
   close: () => void
 }
 
@@ -115,10 +117,24 @@ function makeInputStream(): InputStream {
   }
   return {
     iterable: gen(),
-    push: (text: string) => {
+    push: (text: string, images?: ImageAttachment[]) => {
+      // Images go first as their own blocks, then the text (if any).
+      const content = images?.length
+        ? [
+            ...images.map((image) => ({
+              type: 'image' as const,
+              source: {
+                type: 'base64' as const,
+                media_type: image.mediaType as 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp',
+                data: image.data
+              }
+            })),
+            ...(text.trim() ? [{ type: 'text' as const, text }] : [])
+          ]
+        : text
       buffer.push({
         type: 'user',
-        message: { role: 'user', content: text },
+        message: { role: 'user', content },
         parent_tool_use_id: null
       })
       signal()
@@ -144,14 +160,14 @@ export function startRun(options: StartRunOptions, emit: Emit): string {
   const input = makeInputStream()
   const run: ActiveRun = { abort, input }
   activeRuns.set(runId, run)
-  if (options.prompt.trim()) input.push(options.prompt)
+  if (options.prompt.trim() || options.images?.length) input.push(options.prompt, options.images)
   void drive(runId, options, emit, run)
   return runId
 }
 
 /** Push a follow-up turn into an already-live session. No-op if it's gone. */
-export function sendMessage(runId: string, prompt: string): void {
-  activeRuns.get(runId)?.input.push(prompt)
+export function sendMessage(runId: string, prompt: string, images?: ImageAttachment[]): void {
+  activeRuns.get(runId)?.input.push(prompt, images)
 }
 
 /**
@@ -253,6 +269,11 @@ export async function setRunModel(runId: string, model: RunModel): Promise<void>
   await liveQuery(runId)?.setModel(model === 'default' ? undefined : model)
 }
 
+/** Switch the live session's output style (takes effect from the next turn). */
+export async function setRunOutputStyle(runId: string, style: string): Promise<void> {
+  await liveQuery(runId)?.applyFlagSettings({ outputStyle: style })
+}
+
 /** Switch the live session's permission mode mid-run. */
 export async function setRunPermissionMode(
   runId: string,
@@ -267,6 +288,24 @@ export async function setRunPermissionMode(
  */
 export async function stopTask(runId: string, taskId: string): Promise<void> {
   await liveQuery(runId)?.stopTask(taskId)
+}
+
+/**
+ * Move whatever is running in the foreground (a shell command, a subagent) to
+ * the background — the CLI's Ctrl+B. The blocked tool call returns at once,
+ * the turn continues, and a queued user message is picked up right away; the
+ * task keeps running and reports in when it settles. Resolves false when
+ * there is no live session or backgrounding is unavailable.
+ */
+export async function backgroundRunningTasks(runId: string): Promise<boolean> {
+  const q = liveQuery(runId)
+  if (!q) return false
+  try {
+    return await q.backgroundTasks()
+  } catch (err) {
+    console.warn('[workstream] could not background tasks:', err)
+    return false
+  }
 }
 
 /** Reconnect an MCP server by name (throws on failure, like the SDK). */
@@ -381,7 +420,12 @@ async function drive(
   if (settings?.effort) queryOptions.effort = settings.effort
   // Start the Remote Control bridge so the session shows up on claude.ai/code
   // and can be driven from the phone/web while this app runs it.
-  if (options.remoteControl) queryOptions.settings = { remoteControlAtStartup: true }
+  // Output style is always set explicitly (even 'default'), so the session's
+  // style is what the selector shows rather than whatever settings files say.
+  queryOptions.settings = {
+    outputStyle: settings?.outputStyle || DEFAULT_RUN_SETTINGS.outputStyle,
+    ...(options.remoteControl ? { remoteControlAtStartup: true } : {})
+  }
 
   // Slash commands arrive on every `init` (including background continuations);
   // only surface them once per session.
@@ -496,6 +540,20 @@ async function drive(
               runId,
               message: { id: msg.uuid, role: 'assistant', parts, timestamp: Date.now() }
             })
+          }
+          break
+        }
+
+        case 'user': {
+          // A top-level tool result: the boundary at which the CLI injects any
+          // user messages queued during the turn.
+          if (msg.parent_tool_use_id) break
+          const content = msg.message?.content
+          if (
+            Array.isArray(content) &&
+            content.some((block) => typeof block === 'object' && block?.type === 'tool_result')
+          ) {
+            emit({ type: 'toolResult', runId })
           }
           break
         }

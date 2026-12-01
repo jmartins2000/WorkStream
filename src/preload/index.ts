@@ -8,6 +8,7 @@ import {
   IPC,
   type AgentSummary,
   type ClaudeBridge,
+  type ImageAttachment,
   type CodexAccount,
   type CodexModel,
   type CodexThreadSummary,
@@ -46,9 +47,21 @@ const api: ClaudeBridge = {
     ipcRenderer.invoke(IPC.exportTranscript, defaultName, content) as Promise<string | null>,
   startRun: (options: StartRunOptions) =>
     ipcRenderer.invoke(IPC.startRun, options) as Promise<StartRunResult>,
-  sendMessage: (runId: string, prompt: string) =>
-    ipcRenderer.invoke(IPC.sendMessage, runId, prompt) as Promise<void>,
+  sendMessage: (runId: string, prompt: string, images?: ImageAttachment[]) =>
+    ipcRenderer.invoke(IPC.sendMessage, runId, prompt, images) as Promise<void>,
+  listOutputStyles: () => ipcRenderer.invoke(IPC.listOutputStyles) as Promise<string[]>,
+  setRunOutputStyle: (runId: string, style: string) =>
+    ipcRenderer.invoke(IPC.setRunOutputStyle, runId, style) as Promise<void>,
+  listModels: () => ipcRenderer.invoke(IPC.listModels) as ReturnType<ClaudeBridge['listModels']>,
+  messageNeedsUser: (message: string) =>
+    ipcRenderer.invoke(IPC.messageNeedsUser, message) as Promise<boolean>,
+  runShellCommand: (command: string, cwd: string) =>
+    ipcRenderer.invoke(IPC.runShellCommand, command, cwd) as ReturnType<
+      ClaudeBridge['runShellCommand']
+    >,
   cancelRun: (runId: string) => ipcRenderer.invoke(IPC.cancelRun, runId) as Promise<void>,
+  backgroundRunningTasks: (runId: string) =>
+    ipcRenderer.invoke(IPC.backgroundRunningTasks, runId) as Promise<boolean>,
   stopTask: (runId: string, taskId: string) =>
     ipcRenderer.invoke(IPC.stopTask, runId, taskId) as Promise<void>,
   endRun: (runId: string) => ipcRenderer.invoke(IPC.endRun, runId) as Promise<void>,
