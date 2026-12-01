@@ -1301,6 +1301,51 @@ body {
   border-color: var(--accent);
 }
 
+/* Images attached to the prompt (pasted or dropped), shown above the input. */
+.composer__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.composer__attachment {
+  position: relative;
+}
+
+.composer__attachment img {
+  display: block;
+  height: 64px;
+  max-width: 140px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.composer__attachment-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  line-height: 16px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--bg);
+  background: var(--text);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+/* An image inside a message bubble. */
+.message__image {
+  display: block;
+  max-width: min(100%, 420px);
+  max-height: 320px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
 /* Shell mode: the prompt starts with `!` and will run as a command. */
 .composer--shell .composer__row,
 .composer--shell .composer__row:focus-within {

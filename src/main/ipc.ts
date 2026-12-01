@@ -11,6 +11,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   IPC,
+  type ImageAttachment,
   type InputResponse,
   type MemoryFile,
   type MemoryScope,
@@ -141,9 +142,12 @@ export function registerIpcHandlers(): void {
     return { result, context: formatShellContext(command, result) }
   })
 
-  ipcMain.handle(IPC.sendMessage, (_event, runId: string, prompt: string) => {
-    sendMessage(runId, prompt)
-  })
+  ipcMain.handle(
+    IPC.sendMessage,
+    (_event, runId: string, prompt: string, images?: ImageAttachment[]) => {
+      sendMessage(runId, prompt, images)
+    }
+  )
 
   ipcMain.handle(IPC.cancelRun, (_event, runId: string) => {
     cancelRun(runId)

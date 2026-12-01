@@ -8,6 +8,7 @@ import {
   IPC,
   type AgentSummary,
   type ClaudeBridge,
+  type ImageAttachment,
   type CodexAccount,
   type CodexModel,
   type CodexThreadSummary,
@@ -46,8 +47,8 @@ const api: ClaudeBridge = {
     ipcRenderer.invoke(IPC.exportTranscript, defaultName, content) as Promise<string | null>,
   startRun: (options: StartRunOptions) =>
     ipcRenderer.invoke(IPC.startRun, options) as Promise<StartRunResult>,
-  sendMessage: (runId: string, prompt: string) =>
-    ipcRenderer.invoke(IPC.sendMessage, runId, prompt) as Promise<void>,
+  sendMessage: (runId: string, prompt: string, images?: ImageAttachment[]) =>
+    ipcRenderer.invoke(IPC.sendMessage, runId, prompt, images) as Promise<void>,
   listOutputStyles: () => ipcRenderer.invoke(IPC.listOutputStyles) as Promise<string[]>,
   setRunOutputStyle: (runId: string, style: string) =>
     ipcRenderer.invoke(IPC.setRunOutputStyle, runId, style) as Promise<void>,

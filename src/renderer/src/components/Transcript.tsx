@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import type { MessagePart, TranscriptMessage } from '../../../shared/types'
 import { groupTranscript, type TranscriptRow } from '../../../shared/toolGroups'
+import { imageSrc } from '../images'
 import { Markdown } from './Markdown'
 
 interface TranscriptProps {
@@ -31,6 +32,7 @@ function messageToText(message: TranscriptMessage): string {
   return message.parts
     .map((part) => {
       if (part.kind === 'text' || part.kind === 'thinking') return part.text
+      if (part.kind === 'image') return '[image]'
       return `${part.name}${part.detail ? ': ' + part.detail : ''}`
     })
     .join('\n\n')
@@ -100,6 +102,8 @@ function Part({ part }: { part: MessagePart }): JSX.Element | null {
       )
     case 'thinking':
       return <Thinking text={part.text} />
+    case 'image':
+      return <img className="message__image" src={imageSrc(part)} alt="Attached image" />
     default:
       return null
   }

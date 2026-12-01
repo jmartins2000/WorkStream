@@ -34,6 +34,7 @@ import {
   type AgentSummary,
   type CommandSummary,
   type ContextUsage,
+  type ImageAttachment,
   type InputResponse,
   type McpServerInfo,
   type RunEvent,
@@ -77,7 +78,7 @@ type Emit = (event: RunEvent) => void
 /** A manually-driven async stream of user turns that stays open for the session. */
 interface InputStream {
   iterable: AsyncGenerator<SDKUserMessage>
-  push: (text: string) => void
+  push: (text: string, images?: ImageAttachment[]) => void
   close: () => void
 }
 
@@ -116,10 +117,24 @@ function makeInputStream(): InputStream {
   }
   return {
     iterable: gen(),
-    push: (text: string) => {
+    push: (text: string, images?: ImageAttachment[]) => {
+      // Images go first as their own blocks, then the text (if any).
+      const content = images?.length
+        ? [
+            ...images.map((image) => ({
+              type: 'image' as const,
+              source: {
+                type: 'base64' as const,
+                media_type: image.mediaType as 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp',
+                data: image.data
+              }
+            })),
+            ...(text.trim() ? [{ type: 'text' as const, text }] : [])
+          ]
+        : text
       buffer.push({
         type: 'user',
-        message: { role: 'user', content: text },
+        message: { role: 'user', content },
         parent_tool_use_id: null
       })
       signal()
@@ -145,14 +160,14 @@ export function startRun(options: StartRunOptions, emit: Emit): string {
   const input = makeInputStream()
   const run: ActiveRun = { abort, input }
   activeRuns.set(runId, run)
-  if (options.prompt.trim()) input.push(options.prompt)
+  if (options.prompt.trim() || options.images?.length) input.push(options.prompt, options.images)
   void drive(runId, options, emit, run)
   return runId
 }
 
 /** Push a follow-up turn into an already-live session. No-op if it's gone. */
-export function sendMessage(runId: string, prompt: string): void {
-  activeRuns.get(runId)?.input.push(prompt)
+export function sendMessage(runId: string, prompt: string, images?: ImageAttachment[]): void {
+  activeRuns.get(runId)?.input.push(prompt, images)
 }
 
 /**

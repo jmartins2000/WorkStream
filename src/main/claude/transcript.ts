@@ -123,6 +123,17 @@ export function contentToParts(content: unknown): MessagePart[] {
         if (text.trim() && !isNoiseText(text)) parts.push({ kind: 'text', text: text.trim() })
         break
       }
+      case 'image': {
+        const source = isRecord(block.source) ? block.source : undefined
+        if (
+          source?.type === 'base64' &&
+          typeof source.media_type === 'string' &&
+          typeof source.data === 'string'
+        ) {
+          parts.push({ kind: 'image', mediaType: source.media_type, data: source.data })
+        }
+        break
+      }
       case 'thinking': {
         const text = typeof block.thinking === 'string' ? block.thinking : ''
         if (text.trim()) parts.push({ kind: 'thinking', text: text.trim() })

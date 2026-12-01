@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { shellBlockMarkdown } from '../../shared/shell'
 import type {
+  ImageAttachment,
   InputRequest,
+  MessagePart,
   InputResponse,
   RunEvent,
   RunSettings,
@@ -52,7 +54,8 @@ export interface UseClaudeRun {
     prompt: string,
     cwd: string,
     settings?: RunSettings,
-    remoteControl?: boolean
+    remoteControl?: boolean,
+    images?: ImageAttachment[]
   ) => Promise<void>
   /** Make sure a live streaming session exists for the open conversation
    *  (warm-opens one with no prompt if needed), so the control APIs
@@ -79,6 +82,27 @@ export interface UseClaudeRun {
   snoozeTask: (taskId: string, durationMs: number) => void
   /** Stop watchdog alerts for a task permanently (task stays tracked). */
   dismissTask: (taskId: string) => void
+}
+
+/** A prompt sent mid-turn, waiting to be picked up. */
+interface QueuedPrompt {
+  text: string
+  images: ImageAttachment[]
+}
+
+/** The parts of a user message: attached images first, then its text. */
+function userParts(text: string, images: ImageAttachment[]): MessagePart[] {
+  return [
+    ...images.map((image) => ({ kind: 'image' as const, ...image })),
+    ...(text ? [{ kind: 'text' as const, text }] : [])
+  ]
+}
+
+/** One-line label for a queued prompt (the queue list shows text only). */
+function queuedLabel(prompt: QueuedPrompt): string {
+  const count = prompt.images.length
+  const note = count ? `[${count} image${count === 1 ? '' : 's'}]` : ''
+  return [prompt.text, note].filter(Boolean).join(' ')
 }
 
 /** Heuristic: does the description look like a shell command? */
@@ -118,7 +142,7 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
   // mid-turn steering, no user-message echo in the stream). The ref is the
   // source of truth (event handlers read it synchronously); the state mirrors
   // it for rendering.
-  const queueRef = useRef<string[]>([])
+  const queueRef = useRef<QueuedPrompt[]>([])
   const [queuedPrompts, setQueuedPrompts] = useState<string[]>([])
 
   // sessionId mirror, for callbacks that outlive the render they were made in.
@@ -153,10 +177,10 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
     setQueuedPrompts([])
     setMessagesState((prev) => [
       ...prev,
-      ...queued.map((text, i) => ({
+      ...queued.map((prompt, i) => ({
         id: `user-${Date.now()}-${i}`,
         role: 'user' as const,
-        parts: [{ kind: 'text' as const, text }],
+        parts: userParts(prompt.text, prompt.images),
         timestamp: Date.now()
       }))
     ])
@@ -341,24 +365,30 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
   }, [])
 
   const start = useCallback(
-    async (prompt: string, cwd: string, settings?: RunSettings, remoteControl?: boolean) => {
+    async (
+      prompt: string,
+      cwd: string,
+      settings?: RunSettings,
+      remoteControl?: boolean,
+      images: ImageAttachment[] = []
+    ) => {
       const trimmed = prompt.trim()
-      if (!trimmed) return
+      if (!trimmed && images.length === 0) return
 
       // Sent while a turn is in flight: the CLI queues it and runs it as the
       // next turn. Keep it out of the transcript until then — it renders as a
       // dimmed "queued" entry and joins the history at its injection point.
       if (activeRunId.current && statusRef.current === 'running') {
-        queueRef.current = [...queueRef.current, trimmed]
-        setQueuedPrompts(queueRef.current)
-        await window.claude.sendMessage(activeRunId.current, trimmed)
+        queueRef.current = [...queueRef.current, { text: trimmed, images }]
+        setQueuedPrompts(queueRef.current.map(queuedLabel))
+        await window.claude.sendMessage(activeRunId.current, trimmed, images)
         return
       }
 
       const userMessage: TranscriptMessage = {
         id: `user-${Date.now()}`,
         role: 'user',
-        parts: [{ kind: 'text', text: trimmed }],
+        parts: userParts(trimmed, images),
         timestamp: Date.now()
       }
       setMessagesState((prev) => [...prev, userMessage])
@@ -368,11 +398,12 @@ export function useClaudeRun(onAttention: () => void): UseClaudeRun {
       // Push into the live session if one exists; otherwise open a new one
       // (resuming the on-disk session when we have its id).
       if (activeRunId.current) {
-        await window.claude.sendMessage(activeRunId.current, trimmed)
+        await window.claude.sendMessage(activeRunId.current, trimmed, images)
       } else {
         setStreamingText('')
         const started = await window.claude.startRun({
           prompt: trimmed,
+          images,
           cwd,
           resumeSessionId: sessionId ?? undefined,
           settings,

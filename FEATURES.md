@@ -15,7 +15,9 @@ Agent SDK. Legend: ✅ done · 🟡 partial · ⬜ planned · 🚫 not applicabl
 - 🟡 Tool result / output display (expandable in history; live runs pending)
 - ⬜ Diffs for Edit/Write (syntax-highlighted)
 - ✅ Copy message to clipboard
-- ⬜ Image paste / attach (needs streaming-input mode)
+- ✅ Image paste / attach — paste (Cmd+V) or drop images into the prompt box;
+  thumbnails with remove, sent as image blocks, shown in the conversation and
+  in history. Large or unusual formats are scaled/re-encoded first
 
 ## Sessions
 - ✅ List projects & sessions from the shared `~/.claude` store

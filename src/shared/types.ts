@@ -54,6 +54,8 @@ export type MessagePart =
       isError?: boolean
     }
   | { kind: 'thinking'; text: string }
+  /** An image the user attached (base64). */
+  | { kind: 'image'; mediaType: string; data: string }
 
 /** A single transcript entry, curated and flattened for display. */
 export interface TranscriptMessage {
@@ -183,6 +185,12 @@ export const DEFAULT_RUN_SETTINGS: RunSettings = {
   outputStyle: 'Concise'
 }
 
+/** An image attached to a prompt: base64 data plus its media type. */
+export interface ImageAttachment {
+  mediaType: string
+  data: string
+}
+
 /** Outcome of a `!command` run from the composer. */
 export interface ShellCommandResult {
   stdout: string
@@ -195,6 +203,8 @@ export interface ShellCommandResult {
 /** Options for starting a new or resumed run. */
 export interface StartRunOptions {
   prompt: string
+  /** Images sent with the prompt, ahead of its text. */
+  images?: ImageAttachment[]
   /** Working directory to run Claude Code in. */
   cwd: string
   /** Existing session id to resume; omit to start a fresh session. */
@@ -359,7 +369,7 @@ export interface ClaudeBridge {
   exportTranscript(defaultName: string, content: string): Promise<string | null>
   startRun(options: StartRunOptions): Promise<StartRunResult>
   /** Send a follow-up turn into an already-live streaming session. */
-  sendMessage(runId: string, prompt: string): Promise<void>
+  sendMessage(runId: string, prompt: string, images?: ImageAttachment[]): Promise<void>
   /** Output styles Claude Code offers (what `/output-style` lists). */
   listOutputStyles(): Promise<string[]>
   /** Switch the live session's output style. */

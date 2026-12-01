@@ -323,4 +323,22 @@ describe('truncateTitle', () => {
       expect(parseTranscript(raw).map((m) => m.role)).toEqual(['assistant'])
     })
   })
+
+  it('keeps images the user attached, alongside the text', () => {
+    const raw = JSON.stringify({
+      type: 'user',
+      uuid: 'u1',
+      message: {
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } },
+          { type: 'text', text: 'What is in this screenshot?' }
+        ]
+      }
+    })
+    expect(parseTranscript(raw)[0].parts).toEqual([
+      { kind: 'image', mediaType: 'image/png', data: 'AAAA' },
+      { kind: 'text', text: 'What is in this screenshot?' }
+    ])
+  })
 })

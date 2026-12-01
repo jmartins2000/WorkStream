@@ -7,6 +7,8 @@ import {
   type JSX,
   type KeyboardEvent
 } from 'react'
+import type { ImageAttachment } from '../../../shared/types'
+import { imageFilesFrom, imageSrc, toImageAttachment } from '../images'
 
 interface ComposerProps {
   /** True while this composer's cockpit is the pane in front. Each time it
@@ -16,7 +18,7 @@ interface ComposerProps {
   running: boolean
   disabled: boolean
   commands: string[]
-  onSend: (prompt: string) => void
+  onSend: (prompt: string, images: ImageAttachment[]) => void
   onCancel: () => void
   /** Move the running command to the background (the CLI's Ctrl+B). */
   onBackground?: () => void
@@ -44,7 +46,28 @@ export function Composer({
   onBackground
 }: ComposerProps): JSX.Element {
   const [value, setValue] = useState('')
+  const [images, setImages] = useState<ImageAttachment[]>([])
   const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  // Attach the image files of a paste or drop. Returns true when there were
+  // any, so the caller can stop the default handling (which would otherwise
+  // insert the file's name or nothing at all).
+  const attachImages = (transfer: DataTransfer | null): boolean => {
+    const files = imageFilesFrom(transfer)
+    if (files.length === 0) return false
+    void Promise.all(files.map((file) => toImageAttachment(file).catch(() => null))).then(
+      (attached) =>
+        setImages((current) => [
+          ...current,
+          ...attached.filter((image): image is ImageAttachment => image !== null)
+        ])
+    )
+    return true
+  }
+  // The document-level paste handler below is registered once per activation;
+  // it reaches the current attach function through this ref.
+  const attachImagesRef = useRef(attachImages)
+  attachImagesRef.current = attachImages
 
   // Take focus whenever the cockpit comes to the front (call-back from a media
   // tab, clicking the Claude tab, app launch). Waits a frame so the pane is
@@ -87,6 +110,11 @@ export function Composer({
 
     const onPaste = (event: ClipboardEvent): void => {
       if (!noFieldFocused()) return
+      if (attachImagesRef.current(event.clipboardData)) {
+        event.preventDefault()
+        inputRef.current?.focus()
+        return
+      }
       const text = event.clipboardData?.getData('text/plain')
       if (!text) return
       event.preventDefault()
@@ -139,9 +167,16 @@ export function Composer({
 
   const submit = (): void => {
     const trimmed = value.trim()
-    if (!trimmed || disabled) return
-    onSend(trimmed)
+    if ((!trimmed && images.length === 0) || disabled) return
+    // Shell commands take no attachments; keep them for the next message.
+    if (trimmed.startsWith('!')) {
+      onSend(trimmed, [])
+      setValue('')
+      return
+    }
+    onSend(trimmed, images)
     setValue('')
+    setImages([])
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -179,7 +214,32 @@ export function Composer({
           Runs as a command in this session's folder. Claude then wakes up and reads the output.
         </div>
       )}
-      <div className="composer__row">
+      {images.length > 0 && (
+        <div className="composer__attachments">
+          {images.map((image, index) => (
+            <div key={index} className="composer__attachment">
+              <img src={imageSrc(image)} alt={`Attached image ${index + 1}`} />
+              <button
+                type="button"
+                className="composer__attachment-remove"
+                title="Remove image"
+                onClick={() => setImages((current) => current.filter((_, i) => i !== index))}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div
+        className="composer__row"
+        onDragOver={(event) => {
+          if (imageFilesFrom(event.dataTransfer).length > 0) event.preventDefault()
+        }}
+        onDrop={(event) => {
+          if (attachImages(event.dataTransfer)) event.preventDefault()
+        }}
+      >
         <textarea
           ref={inputRef}
           className="composer__input"
@@ -190,6 +250,9 @@ export function Composer({
           }
           value={value}
           onChange={(event) => setValue(event.target.value)}
+          onPaste={(event) => {
+            if (attachImages(event.clipboardData)) event.preventDefault()
+          }}
           onKeyDown={handleKeyDown}
           rows={1}
         />
@@ -215,7 +278,7 @@ export function Composer({
               type="button"
               className="btn btn--primary"
               onClick={submit}
-              disabled={disabled || !value.trim()}
+              disabled={disabled || (!value.trim() && images.length === 0)}
             >
               {shellMode ? 'Run' : 'Send'}
             </button>

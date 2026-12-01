@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import {
   DEFAULT_RUN_SETTINGS,
+  type ImageAttachment,
   type RunSettings,
   type SessionSummary,
   type TranscriptMessage
@@ -36,6 +37,7 @@ function transcriptToMarkdown(messages: TranscriptMessage[]): string {
         .map((part) => {
           if (part.kind === 'text') return part.text
           if (part.kind === 'thinking') return `_(thinking)_\n\n${part.text}`
+          if (part.kind === 'image') return '_(image)_'
           const head = `\`${part.name}${part.detail ? ': ' + part.detail : ''}\``
           return part.result ? `${head}\n\n\`\`\`\n${part.result}\n\`\`\`` : head
         })
@@ -127,7 +129,7 @@ export function ClaudeCockpit({
     if (sessions.selectedProject) setCwd(sessions.selectedProject.cwd)
   }
 
-  const handleSend = (prompt: string): void => {
+  const handleSend = (prompt: string, images: ImageAttachment[] = []): void => {
     if (!cwd) return
     // `!command` runs in the shell (like the CLI's bash mode) instead of being
     // sent as a message; Claude is then woken with the output. No hand-off to
@@ -136,7 +138,7 @@ export function ClaudeCockpit({
       void run.runShell(prompt.slice(1), cwd, settings, remoteControl)
       return
     }
-    void run.start(prompt, cwd, settings, remoteControl)
+    void run.start(prompt, cwd, settings, remoteControl, images)
     onHandOff()
   }
 
